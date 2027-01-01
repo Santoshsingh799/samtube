@@ -8,6 +8,7 @@ Koi login nahi, koi database nahi: tumhara data browser ke `localStorage` me reh
 ## Features
 
 - **Real YouTube search** — official Data API v3 (agar key hai) ya **key-free public mode** (bina key bhi chalta hai).
+- **Dark and light themes** — switch from the top bar; SamTube remembers your choice.
 - **Hindi / English / All tabs** — ek tap me sirf Hindi videos (`हिंदी` tab), sirf English, ya dono mixed.
 - **Quality filter** — AI-generated, template, logo, intro, status/ringtone spam hata diya jaata hai; educational aur purani videos upar.
 - **Video duration badges** — video cards show the full duration; live broadcasts are marked LIVE.
@@ -20,7 +21,7 @@ Koi login nahi, koi database nahi: tumhara data browser ke `localStorage` me reh
 - **Likes, watch history, playlists** — sab locally saved, instant.
 - **Learning library** — timestamp notes and clip ranges, blocked channels, optional hide-seen feed controls, and pinned searches.
 - **Today dashboard** — study timer (15 / 25 / 50 min or custom), daily 20 XP goal, streaks, badges, and quick access to pinned searches.
-- **Watch tools** — customizable ambient glow with color, intensity, blur, spread, saturation, brightness, animation, vignette, and full-screen controls; similar-song search shortcuts; and browser screen recording to WebM (browser permission required).
+- **Watch tools** — customizable ambient glow with color, intensity, blur, spread, saturation, brightness, animation, vignette, and full-screen controls; similar-song search shortcuts; and WebM screen recording with shared-tab audio and optional microphone (browser permissions required).
 - **Shareable sections** — copy an `ST1:` code from My Sections and import it into another signed-in SamTube account; JSON export/import remains available.
 - **Infinite scroll + caching** — server 10 min tak responses cache karta hai (quota friendly).
 - **Responsive UI** — desktop sidebar, mobile drawer, skeleton loaders, toasts, empty/error states.

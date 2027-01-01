@@ -9,6 +9,8 @@ import { SkeletonGrid } from './Skeleton';
 import EmptyState from './EmptyState';
 import { blockChannel, GRID_SIZE_OPTIONS, isVideoHidden, setGridSize, useBlockedChannels, useGridSize, useHideSeen, useHistory, useLikes, useSeenVideos } from '../lib/store';
 
+const VIDEO_PAGE_SIZE = 24;
+
 export const CATEGORIES = [
   'All',
   'Technology',
@@ -165,6 +167,7 @@ export default function HomePage({
   health
 }) {
   const [videos, setVideos] = useState([]);
+  const [visibleVideoCount, setVisibleVideoCount] = useState(VIDEO_PAGE_SIZE);
   const [nextToken, setNextToken] = useState(null);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
@@ -309,13 +312,15 @@ export default function HomePage({
     setStatus('loading');
     setError('');
     setVideos([]);
+    setVisibleVideoCount(VIDEO_PAGE_SIZE);
     setNextToken(null);
 
     api
-      .search({ q: feedQuery, language, sort, category: activeCategory, topic, limit: 24 }, { signal: controller.signal })
+      .search({ q: feedQuery, language, sort, category: activeCategory, topic, limit: VIDEO_PAGE_SIZE }, { signal: controller.signal })
       .then(data => {
-        rememberVideos(data.videos);
-        setVideos(data.videos || []);
+        const fetchedVideos = [...(data.videos || []), ...(data.pendingVideos || [])];
+        rememberVideos(fetchedVideos);
+        setVideos(fetchedVideos);
         setNextToken(data.nextPageToken || null);
         setMode(data.mode || '');
         setStatus('ready');
@@ -330,16 +335,30 @@ export default function HomePage({
   }, [feedQuery, language, sort, activeCategory, topic, attempt, refreshKey]);
 
   const loadMore = useCallback(async () => {
-    if (!nextToken || loadingMore) return;
+    const hasLocalMore = visibleVideoCount < displayVideos.length;
+    if ((!nextToken && !hasLocalMore) || loadingMore) return;
     setLoadingMore(true);
     try {
-      const data = await api.search({ q: feedQuery, language, sort, category: activeCategory, topic, pageToken: nextToken, limit: 24 });
-      rememberVideos(data.videos);
-      setVideos(current => {
-        const seen = new Set(current.map(video => video.id));
-        const fresh = (data.videos || []).filter(video => !seen.has(video.id));
-        return fresh.length ? [...current, ...fresh] : current;
+      if (hasLocalMore) {
+        setVisibleVideoCount(current => Math.min(current + VIDEO_PAGE_SIZE, displayVideos.length));
+        return;
+      }
+
+      const data = await api.search({
+        q: feedQuery,
+        language,
+        sort,
+        category: activeCategory,
+        topic,
+        pageToken: nextToken,
+        limit: VIDEO_PAGE_SIZE
       });
+      const fetchedVideos = [...(data.videos || []), ...(data.pendingVideos || [])];
+      rememberVideos(fetchedVideos);
+      const seen = new Set(videos.map(video => video.id));
+      const fresh = fetchedVideos.filter(video => !seen.has(video.id));
+      setVideos(current => [...current, ...fresh]);
+      setVisibleVideoCount(current => current + Math.min(VIDEO_PAGE_SIZE, fresh.length));
       setNextToken(data.nextPageToken || null);
       setMode(data.mode || mode);
     } catch (err) {
@@ -351,11 +370,15 @@ export default function HomePage({
     } finally {
       setLoadingMore(false);
     }
-  }, [nextToken, loadingMore, feedQuery, language, sort, activeCategory, topic, mode, notify]);
+  }, [nextToken, loadingMore, feedQuery, language, sort, activeCategory, topic, mode, notify, visibleVideoCount, displayVideos.length, videos]);
 
   useEffect(() => {
     const node = sentinelRef.current;
-    if (!node || !nextToken || status !== 'ready') return undefined;
+    if (
+      !node ||
+      (!nextToken && visibleVideoCount >= displayVideos.length) ||
+      status !== 'ready'
+    ) return undefined;
     const observer = new IntersectionObserver(
       entries => {
         if (entries[0]?.isIntersecting) loadMore();
@@ -364,7 +387,7 @@ export default function HomePage({
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [nextToken, loadMore, status]);
+  }, [nextToken, visibleVideoCount, displayVideos.length, loadMore, status]);
 
   const heading = isTrading
     ? '📈 Trading — Learn Step by Step'
@@ -910,9 +933,9 @@ export default function HomePage({
                       ? 'Blocked channels and seen-video hiding are managed in My Library.'
                     : 'Try a different search or open the Bhagwan tab for old shows.'
           }
-          actionLabel={videos.length && nextToken ? 'Load more' : hideSeen || blockedChannels.length ? 'Open My Library' : 'Clear all filters'}
+          actionLabel={videos.length && (nextToken || visibleVideoCount < displayVideos.length) ? 'Load more' : hideSeen || blockedChannels.length ? 'Open My Library' : 'Clear all filters'}
           onAction={() => {
-            if (videos.length && nextToken) loadMore();
+            if (videos.length && (nextToken || visibleVideoCount < displayVideos.length)) loadMore();
             else if (hideSeen || blockedChannels.length) window.location.hash = '#/library';
             else clearAllFilters();
           }}
@@ -922,13 +945,13 @@ export default function HomePage({
       {status === 'ready' && displayVideos.length ? (
         <>
           <div className="video-grid">
-            {displayVideos.map(video => (
+            {displayVideos.slice(0, visibleVideoCount).map(video => (
               <VideoCard key={video.id} video={video} onBlockChannel={handleBlockChannel} />
             ))}
           </div>
 
           <div className="load-more" ref={sentinelRef}>
-            {nextToken ? (
+            {nextToken || visibleVideoCount < displayVideos.length ? (
               <button className="btn btn-ghost" onClick={loadMore} disabled={loadingMore}>
                 {loadingMore ? 'Loading...' : 'Load more videos'}
               </button>

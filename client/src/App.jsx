@@ -87,6 +87,19 @@ export default function App() {
   const captionLanguage = prefs.captionLanguage || (language === 'all' ? 'hi' : language);
   const category = prefs.category || 'All';
   const gridSizeOption = GRID_SIZE_OPTIONS.find(option => option.id === gridSize) || GRID_SIZE_OPTIONS[1];
+  const theme = prefs.theme === 'light' ? 'light' : 'dark';
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute(
+      'content',
+      theme === 'light' ? '#f6f7fb' : '#0d1220'
+    );
+  }, [theme]);
+
+  const handleThemeToggle = useCallback(() => {
+    setPreference('theme', theme === 'dark' ? 'light' : 'dark');
+  }, [theme]);
 
   useEffect(() => {
     if (studyTimer.status !== 'running') return undefined;
@@ -322,6 +335,8 @@ export default function App() {
         topic={topic}
         onLanguageChange={handleLanguage}
         onMenuClick={() => setSidebarOpen(open => !open)}
+        theme={theme}
+        onThemeToggle={handleThemeToggle}
       />
 
       <div className="layout">

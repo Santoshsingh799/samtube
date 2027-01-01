@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Languages, Menu, Search, X } from 'lucide-react';
+import { Languages, Menu, Moon, Search, Sun, X } from 'lucide-react';
 import { api } from '../lib/api';
+import Brand from './Brand';
 
 export default function Topbar({
   searchText,
@@ -9,7 +10,9 @@ export default function Topbar({
   language,
   topic = 'general',
   onLanguageChange,
-  onMenuClick
+  onMenuClick,
+  theme = 'dark',
+  onThemeToggle
 }) {
   const [suggestions, setSuggestions] = useState([]);
   const [open, setOpen] = useState(false);
@@ -88,11 +91,7 @@ export default function Topbar({
         <Menu size={22} />
       </button>
 
-      <a className="brand" href="#/" aria-label="SamTube home">
-        <span>
-          Sam<span>Tube</span>
-        </span>
-      </a>
+      <Brand />
 
       <form
         className="search-box"
@@ -155,6 +154,15 @@ export default function Topbar({
       </form>
 
       <div className="top-actions">
+        <button
+          className="icon-btn theme-toggle"
+          type="button"
+          onClick={onThemeToggle}
+          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+        >
+          {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+        </button>
         <label className="language-control" title="Preferred video language">
           <Languages size={16} />
           <span className="language-label">Language</span>

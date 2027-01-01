@@ -1344,7 +1344,7 @@ function interleaveMany(lists) {
   return out;
 }
 
-async function searchVideos({ q, language = 'en', category = '', pageToken = '', limit = 24, sort = 'smart', topic = 'general' }) {
+async function searchVideosUnbounded({ q, language = 'en', category = '', pageToken = '', limit = 24, sort = 'smart', topic = 'general' }) {
   const lang = ['hi', 'en', 'all'].includes(language) ? language : 'en';
   const safeSort = ['smart', 'oldest', 'newest', 'popular'].includes(sort) ? sort : 'smart';
   const safeTopic = topic === 'bhagwan' ? 'bhagwan' : topic === 'audiobook' ? 'audiobook' : topic === 'trading' ? 'trading' : 'general';
@@ -1819,6 +1819,17 @@ async function searchVideos({ q, language = 'en', category = '', pageToken = '',
     query,
     filters: { language: lang, sort: safeSort, category, topic: 'general' },
     stats: { fetched: raw.length, shown: videos.length }
+  };
+}
+
+async function searchVideos(options = {}) {
+  const result = await searchVideosUnbounded(options);
+  const requested = Math.min(Math.max(Number(options.limit) || 24, 1), 50);
+  const videos = result.videos || [];
+  return {
+    ...result,
+    videos: videos.slice(0, requested),
+    pendingVideos: videos.slice(requested)
   };
 }
 

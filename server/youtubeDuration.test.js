@@ -72,3 +72,47 @@ test('official search results include video durations and live status', async t 
   assert.equal(durationsById.get('9bZkp7q19f0'), 'LIVE');
   assert.ok(requestedPaths.some(path => path.endsWith('/videos')));
 });
+
+test('search returns no more videos than the requested page size', async t => {
+  const originalFetch = global.fetch;
+  const ids = ['J7mIBiZGH7g', 'dQw4w9WgXcQ', '9bZkp7q19f0'];
+  global.fetch = async input => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/search')) {
+      return {
+        ok: true,
+        json: async () => ({
+          items: ids.map((videoId, index) => ({
+            id: { videoId },
+            snippet: {
+              title: `Science documentary performance test ${index}`,
+              channelTitle: 'Science Desk',
+              publishedAt: '2020-01-01T00:00:00Z',
+              thumbnails: {}
+            }
+          }))
+        })
+      };
+    }
+    if (url.pathname.endsWith('/videos')) {
+      return {
+        ok: true,
+        json: async () => ({ items: ids.map(id => ({ id, contentDetails: { duration: 'PT10M' } })) })
+      };
+    }
+    throw new Error(`Unexpected YouTube API request: ${url.pathname}`);
+  };
+  t.after(() => {
+    global.fetch = originalFetch;
+  });
+
+  const result = await searchVideos({
+    q: 'science documentary page-size regression',
+    language: 'en',
+    limit: 2
+  });
+
+  assert.equal(result.videos.length, 2);
+  assert.equal(result.pendingVideos.length, 1);
+  assert.equal(result.videos.length + result.pendingVideos.length, ids.length);
+});

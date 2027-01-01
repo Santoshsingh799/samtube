@@ -11,6 +11,7 @@ import {
   Heart,
   Languages,
   ListVideo,
+  Mic,
   Music2,
   NotebookPen,
   Plus,
@@ -168,6 +169,9 @@ export default function WatchPage({
   const [ambientSettingsOpen, setAmbientSettingsOpen] = useState(false);
   const [thumbnailPaletteResult, setThumbnailPaletteResult] = useState(null);
   const [recording, setRecording] = useState(false);
+  const [recordingSetupOpen, setRecordingSetupOpen] = useState(false);
+  const [includeMicrophone, setIncludeMicrophone] = useState(true);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [sleepTimerOpen, setSleepTimerOpen] = useState(false);
   const [sleepTimerEndAt, setSleepTimerEndAt] = useState(null);
   const [sleepTimerPreset, setSleepTimerPreset] = useState(null);
@@ -175,6 +179,10 @@ export default function WatchPage({
   const popoverRef = useRef(null);
   const recorderRef = useRef(null);
   const streamRef = useRef(null);
+  const microphoneStreamRef = useRef(null);
+  const recordingAudioStreamRef = useRef(null);
+  const recordingAudioContextRef = useRef(null);
+  const recordingStartedAtRef = useRef(0);
   const chunksRef = useRef([]);
   const ambientStageRef = useRef(null);
   const ambientLivePaletteRef = useRef(null);
@@ -458,6 +466,21 @@ export default function WatchPage({
   }, [sleepTimerEndAt, notify]);
 
   useEffect(() => {
+    if (!recording) return undefined;
+    const updateElapsedTime = () => {
+      setRecordingSeconds(Math.floor((Date.now() - recordingStartedAtRef.current) / 1000));
+    };
+    updateElapsedTime();
+    const interval = window.setInterval(updateElapsedTime, 1000);
+    return () => window.clearInterval(interval);
+  }, [recording]);
+
+  useEffect(() => () => {
+    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+    else releaseRecordingMedia();
+  }, []);
+
+  useEffect(() => {
     const controller = new AbortController();
     const fallback =
       getRememberedVideo(id) ||
@@ -626,19 +649,70 @@ export default function WatchPage({
   }
 
   async function startRecording() {
-    if (!window.isSecureContext || !navigator.mediaDevices?.getDisplayMedia || typeof window.MediaRecorder === 'undefined') {
-      notify('Screen recording is not supported here. Use a modern browser over HTTPS or localhost.', 'error');
+    if (
+      !window.isSecureContext ||
+      !navigator.mediaDevices?.getDisplayMedia ||
+      typeof window.MediaRecorder === 'undefined' ||
+      typeof window.AudioContext === 'undefined'
+    ) {
+      notify('Screen and audio recording needs a current browser over HTTPS or localhost.', 'error');
       return;
     }
-    let stream;
+    let requestingMicrophone = false;
     try {
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      streamRef.current = screenStream;
+
+      let microphoneStream = null;
+      if (includeMicrophone) {
+        if (!navigator.mediaDevices.getUserMedia) {
+          throw new Error('Microphone recording is not supported by this browser.');
+        }
+        requestingMicrophone = true;
+        microphoneStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false
+        });
+        requestingMicrophone = false;
+        microphoneStreamRef.current = microphoneStream;
+        if (!microphoneStream.getAudioTracks().length) {
+          throw new Error('No microphone audio track was provided. Check your microphone permissions.');
+        }
+      }
+
+      const screenAudioTracks = screenStream.getAudioTracks();
+      const audioTracks = [...screenAudioTracks, ...(microphoneStream?.getAudioTracks() || [])];
+      if (!audioTracks.length) {
+        throw new Error('No audio was shared. Choose a tab and enable Share tab audio, or turn on the microphone.');
+      }
+
+      if (includeMicrophone && screenAudioTracks.length === 0) {
+        notify('The browser did not share tab audio; this recording will contain microphone audio only.', 'info');
+      }
+
+      const AudioContextConstructor = window.AudioContext;
+      if (!AudioContextConstructor) {
+        throw new Error('This browser cannot combine screen and microphone audio. Try an up-to-date Chrome or Edge.');
+      }
+      const audioContext = new AudioContextConstructor();
+      recordingAudioContextRef.current = audioContext;
+      const mixedAudio = audioContext.createMediaStreamDestination();
+      audioTracks.forEach(track => {
+        const source = audioContext.createMediaStreamSource(new MediaStream([track]));
+        source.connect(mixedAudio);
+      });
+      await audioContext.resume();
+      recordingAudioStreamRef.current = mixedAudio.stream;
+      const recordingStream = new MediaStream([
+        ...screenStream.getVideoTracks(),
+        ...mixedAudio.stream.getAudioTracks()
+      ]);
+
       const Recorder = window.MediaRecorder;
       const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
         .find(type => typeof Recorder.isTypeSupported === 'function' && Recorder.isTypeSupported(type));
-      const recorder = mimeType ? new Recorder(stream, { mimeType }) : new Recorder(stream);
+      const recorder = mimeType ? new Recorder(recordingStream, { mimeType }) : new Recorder(recordingStream);
       let recordingFailed = false;
-      streamRef.current = stream;
       chunksRef.current = [];
       recorderRef.current = recorder;
       recorder.ondataavailable = event => {
@@ -653,9 +727,9 @@ export default function WatchPage({
         const chunks = chunksRef.current;
         chunksRef.current = [];
         recorderRef.current = null;
-        streamRef.current?.getTracks().forEach(track => track.stop());
-        streamRef.current = null;
+        releaseRecordingMedia();
         setRecording(false);
+        setRecordingSeconds(0);
         if (!chunks.length) {
           notify('No recording data was captured.', 'error');
           return;
@@ -673,26 +747,46 @@ export default function WatchPage({
         notify(
           recordingFailed
             ? 'A partial recording was saved as WebM after a recording error.'
-            : 'Recording saved as a WebM file. Browser tab audio depends on your sharing choice.',
+            : 'Recording saved as WebM with the shared audio sources.',
           recordingFailed ? 'info' : 'success'
         );
       };
-      stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+      screenStream.getVideoTracks()[0]?.addEventListener('ended', () => {
         if (recorder.state !== 'inactive') recorder.stop();
       }, { once: true });
       recorder.start(1000);
+      recordingStartedAtRef.current = Date.now();
+      setRecordingSeconds(0);
       setRecording(true);
+      setRecordingSetupOpen(false);
     } catch (err) {
-      stream?.getTracks().forEach(track => track.stop());
-      if (streamRef.current === stream) streamRef.current = null;
+      releaseRecordingMedia();
       if (recorderRef.current?.state !== 'recording') recorderRef.current = null;
       chunksRef.current = [];
       setRecording(false);
-      if (err.name === 'NotAllowedError') {
+      if (err.name === 'NotAllowedError' && requestingMicrophone) {
+        notify('Microphone permission was denied. Allow microphone access or turn off Include microphone.', 'error');
+      } else if (err.name === 'NotAllowedError') {
         notify('Recording cancelled. Choose this browser tab and allow sharing to start.', 'info');
       } else {
         notify(err.message || 'Could not start screen recording.', 'error');
       }
+    }
+  }
+
+  function releaseRecordingMedia() {
+    [streamRef.current, microphoneStreamRef.current, recordingAudioStreamRef.current]
+      .forEach(stream => stream?.getTracks().forEach(track => track.stop()));
+    streamRef.current = null;
+    microphoneStreamRef.current = null;
+    recordingAudioStreamRef.current = null;
+
+    const audioContext = recordingAudioContextRef.current;
+    recordingAudioContextRef.current = null;
+    if (audioContext && audioContext.state !== 'closed') {
+      audioContext.close().catch(error => {
+        console.error('[recording] Could not close the audio mixer:', error);
+      });
     }
   }
 
@@ -838,13 +932,43 @@ export default function WatchPage({
             >
               <SlidersHorizontal size={16} /> Ambient settings
             </button>
-            <button className={`pill-btn ${recording ? 'active recording' : ''}`} onClick={recording ? stopRecording : startRecording}>
-              <ScreenShare size={16} /> {recording ? 'Stop recording' : 'Record screen'}
+            <button
+              className={`pill-btn ${recording ? 'active recording' : ''}`}
+              onClick={recording ? stopRecording : () => setRecordingSetupOpen(open => !open)}
+              aria-expanded={!recording && recordingSetupOpen}
+              aria-controls="recording-setup-panel"
+            >
+              <ScreenShare size={16} />
+              {recording ? (
+                <>
+                  Stop recording <span className="recording-time">{formatSleepTimer(recordingSeconds)}</span>
+                </>
+              ) : 'Record screen'}
             </button>
             <button className={`pill-btn ${channelBlocked ? 'active' : ''}`} onClick={toggleBlockedChannel} aria-pressed={channelBlocked}>
               <Ban size={16} /> {channelBlocked ? 'Unblock channel' : 'Block channel'}
             </button>
           </div>
+          {recordingSetupOpen && !recording ? (
+            <section className="recording-setup-panel" id="recording-setup-panel" aria-label="Screen recording settings">
+              <div className="recording-setup-copy">
+                <strong>Record screen with audio</strong>
+                <span>Choose the SamTube tab and enable Share tab audio in the browser picker.</span>
+              </div>
+              <label className="recording-mic-option">
+                <input
+                  type="checkbox"
+                  checked={includeMicrophone}
+                  onChange={event => setIncludeMicrophone(event.target.checked)}
+                />
+                <Mic size={16} />
+                Include microphone audio
+              </label>
+              <button className="btn btn-primary small" type="button" onClick={startRecording}>
+                <ScreenShare size={15} /> Start recording
+              </button>
+            </section>
+          ) : null}
           {sleepTimerOpen ? (
             <section className="sleep-timer-panel" id="sleep-timer-panel" aria-label="Sleep timer">
               <strong>Pause video after</strong>
@@ -944,10 +1068,6 @@ export default function WatchPage({
               </div>
             </section>
           ) : null}
-          <p className="player-hint">
-            Recording asks permission to share a screen or tab. Choose this tab and enable tab audio if your browser offers it.
-          </p>
-
           <h1 className="watch-title">{video.title}</h1>
 
           <div className="watch-meta-row">
