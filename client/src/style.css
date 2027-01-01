@@ -183,28 +183,6 @@ code {
   color: var(--accent);
 }
 
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 24px;
-  border-radius: 8px;
-  background: linear-gradient(140deg, var(--accent), #b71c1c);
-  box-shadow: 0 6px 18px -8px rgba(255, 59, 59, 0.9);
-  color: #fff;
-  font-size: 17px;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: 0;
-}
-
-.brand-mark.small {
-  width: 22px;
-  height: 17px;
-  border-radius: 6px;
-  font-size: 12px;
-}
-
 .search-box {
   position: relative;
   display: flex;
@@ -2619,11 +2597,6 @@ code {
     font-size: 18px;
   }
 
-  .brand-mark {
-    width: 28px;
-    height: 21px;
-  }
-
   .search-box {
     height: 38px;
   }
@@ -2781,7 +2754,7 @@ code {
 }
 
 @media (max-width: 460px) {
-  .brand > span:last-child {
+  .brand {
     display: none;
   }
 

@@ -89,9 +89,6 @@ export default function Topbar({
       </button>
 
       <a className="brand" href="#/" aria-label="SamTube home">
-        <span className="brand-mark" aria-hidden="true">
-          S
-        </span>
         <span>
           Sam<span>Tube</span>
         </span>

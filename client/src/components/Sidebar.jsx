@@ -201,9 +201,6 @@ export default function Sidebar({
       </div>
 
       <div className="sidebar-brandline">
-        <span className="brand-mark small" aria-hidden="true">
-          S
-        </span>
         SamTube
       </div>
     </aside>
