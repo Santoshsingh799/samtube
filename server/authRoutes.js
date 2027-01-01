@@ -39,7 +39,7 @@ function setSessionCookie(res, token) {
 
 function clearSessionCookie(res) {
   const secure = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
-  res.setHeader('Set-Cookie', `${auth.SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=${secure ? 'None' : 'Lax'}; Max-Age=0${secure ? '; Secure' : ''}`);
+  res.setHeader('Set-Cookie', `${auth.SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`);
 }
 
 router.post('/signup', authLimiter, async (req, res, next) => {
@@ -78,7 +78,10 @@ router.post('/login', authLimiter, async (req, res, next) => {
     }
     const email = auth.normalizeEmail(req.body?.email);
     const password = String(req.body?.password || '');
-    const { rows } = await db.query('SELECT * FROM users WHERE email = $1', [email]);
+    const { rows } = await db.query(
+      'SELECT id, email, password_hash, display_name, role FROM users WHERE email = $1',
+      [email]
+    );
     const user = rows[0];
     if (!user || !auth.verifyPassword(password, user.password_hash)) {
       return res.status(401).json({ error: 'Email ya password galat hai.', code: 'INVALID_CREDENTIALS' });

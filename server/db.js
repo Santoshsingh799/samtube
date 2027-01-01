@@ -16,6 +16,22 @@ function isConfigured() {
   return true;
 }
 
+function connectionOptions(connectionString) {
+  const url = new URL(connectionString);
+  const sslMode = url.searchParams.get('sslmode')?.toLowerCase();
+  const hostedProvider = /supabase|render\.com|neon|pooler/i.test(url.hostname);
+  const renderInternal = /^dpg-[a-z\d-]+$/i.test(url.hostname);
+  const ca = (process.env.DATABASE_SSL_CA || '').replace(/\\n/g, '\n').trim();
+  const ssl = renderInternal || (!hostedProvider && (!sslMode || sslMode === 'disable') && !ca)
+    ? false
+    : { rejectUnauthorized: true, ...(ca ? { ca } : {}) };
+
+  // pg-connection-string may translate sslmode=require into verification bypass.
+  // Remove it so the explicit, certificate-verifying SSL options below win.
+  url.searchParams.delete('sslmode');
+  return { connectionString: url.toString(), ssl };
+}
+
 let pool = null;
 
 function getPool() {
@@ -24,11 +40,11 @@ function getPool() {
   }
   if (!pool) {
     const connectionString = process.env.DATABASE_URL.trim();
-    // Local/dev Postgres typically has no SSL; hosted Postgres (Render, Supabase) requires it.
-    const needsSsl = /sslmode=require|supabase|render\.com|neon|pooler/i.test(connectionString);
+    const options = connectionOptions(connectionString);
     pool = new Pool({
-      connectionString,
-      ssl: needsSsl ? { rejectUnauthorized: false } : false,
+      ...options,
+      // Render private-network URLs don't require TLS. For hosted endpoints that do,
+      // verify the server certificate; DATABASE_SSL_CA supports private provider CAs.
       max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 8000
@@ -51,4 +67,4 @@ async function closePool() {
   }
 }
 
-module.exports = { isConfigured, getPool, query, closePool };
+module.exports = { isConfigured, getPool, query, closePool, connectionOptions };

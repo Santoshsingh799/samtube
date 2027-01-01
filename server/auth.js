@@ -52,10 +52,8 @@ function parseCookies(req) {
 }
 
 function cookieOptions() {
-  // Vercel (frontend) + Render (API) = cross-site → Lax won't be sent on fetch.
-  // Dev (vite proxy, same-origin) keeps Lax; production uses None + Secure.
   const secure = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
-  return `Path=/; HttpOnly; SameSite=${secure ? 'None' : 'Lax'}; Max-Age=${SESSION_TTL_DAYS * 24 * 60 * 60}${secure ? '; Secure' : ''}`;
+  return `Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL_DAYS * 24 * 60 * 60}${secure ? '; Secure' : ''}`;
 }
 
 async function createSession(userId, userAgent) {

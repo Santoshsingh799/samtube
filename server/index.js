@@ -11,6 +11,7 @@ const auth = require('./auth');
 const authRoutes = require('./authRoutes');
 const sectionsRouter = require('./sections');
 const { runMigrations } = require('./migrate');
+const { csrfGuard } = require('./requestSecurity');
 
 const db = require('./db');
 
@@ -20,6 +21,7 @@ function dbStatus() {
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 
 const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173')
   .split(',')
@@ -27,6 +29,13 @@ const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173,http
   .filter(Boolean);
 
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  next();
+});
 app.use(
   cors({
     credentials: true,
@@ -37,6 +46,7 @@ app.use(
   })
 );
 app.use(express.json({ limit: '100kb' }));
+app.use('/api', csrfGuard(allowedOrigins));
 
 /* --------------------------- basic rate limiting -------------------------- */
 
