@@ -1,20 +1,24 @@
-# Render Blueprint - SamTube backend (API only, frontend on Vercel)
+# Render Blueprint — full-stack SamTube web app
+# Deploy: https://render.com/deploy?repo=https://github.com/Santoshsingh799/samtube
 services:
   - type: web
-    name: samtube-api
+    name: samtube
     runtime: node
-    buildCommand: npm run setup
-    startCommand: node server/index.js
+    plan: free
+    buildCommand: npm ci && npm ci --prefix client && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: 20.x
-      - key: YOUTUBE_API_KEY
-        sync: false  # Render dashboard me paste karo (repo me kabhi mat daalo)
-      - key: CLIENT_ORIGIN
-        sync: false
-      - key: PORT
-        value: 10000
-    healthCheckPath: /api/health
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: samtube-db
+          property: connectionString
 
 databases:
   - name: samtube-db

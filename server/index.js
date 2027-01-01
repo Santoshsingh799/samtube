@@ -59,7 +59,7 @@ app.use('/api', (req, res, next) => {
       const retryAfter = Math.ceil((entry.start + WINDOW_MS - now) / 1000);
       res.setHeader('Retry-After', String(Math.max(1, retryAfter)));
       return res.status(429).json({
-        error: 'Thoda wait karo — server busy hai. 10 second baad Try again dabao.',
+        error: 'Server is busy. Wait 10 seconds and tap Try again.',
         code: 'RATE_LIMITED'
       });
     }
@@ -171,7 +171,7 @@ app.use((error, _req, res, _next) => {
   if (isDbProblem) {
     console.error('[db]', message);
     return res.status(503).json({
-      error: 'Database connection fail ho gaya. Check karo: (1) .env me DATABASE_URL ka password sahi hai? (2) samtube database pgAdmin me bana hai? (3) `node server/migrate.js` run kiya? Phir server restart karo.',
+      error: 'Database connection failed. Check: (1) DATABASE_URL password in .env, (2) samtube database exists, (3) ran `node server/migrate.js`, then restart the server.',
       code: 'DB_UNAVAILABLE'
     });
   }
@@ -188,7 +188,15 @@ let server;
 async function start() {
   if (db.isConfigured()) {
     console.log('[db] applying migrations...');
-    await runMigrations();
+    try {
+      await runMigrations();
+    } catch (error) {
+      // Do not crash the whole app if the database is unreachable.
+      // YouTube discovery works without the database; auth/sections return 503 until fixed.
+      console.warn('[db] migrations failed, starting without database features:', error.message);
+    }
+  } else {
+    console.log('[db] DATABASE_URL not set or placeholder — running without database (YouTube discovery only)');
   }
   server = app.listen(PORT, () => {
     const mode = youtube.hasApiKey() ? 'YouTube Data API key detected' : 'no API key — using key-free public mode';
@@ -198,7 +206,17 @@ async function start() {
 
 start().catch(error => {
   console.error('[startup]', error.message);
-  process.exit(1);
+  // Fallback: still listen so discovery works even if startup had a non-DB issue.
+  if (!server) {
+    try {
+      server = app.listen(PORT, () => {
+        console.log(`SamTube API running at http://localhost:${PORT} (fallback mode)`);
+      });
+    } catch (fallbackError) {
+      console.error('[startup-fallback]', fallbackError.message);
+      process.exit(1);
+    }
+  }
 });
 
 function shutdown(signal) {

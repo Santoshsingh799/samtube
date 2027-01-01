@@ -4,32 +4,32 @@ const features = [
   {
     icon: Search,
     title: 'Smart search',
-    text: 'YouTube se real results, suggestions ke saath — Hindi ya English preference.'
+    text: 'Real results from YouTube with suggestions — Hindi or English preference.'
   },
   {
     icon: Languages,
     title: 'Hindi + English',
-    text: 'relevanceLanguage preference se apni language ke videos pehle.'
+    text: 'Videos in your language first using relevanceLanguage preference.'
   },
   {
     icon: BookOpen,
     title: 'Audiobooks (human voice)',
-    text: 'Hindi + English audiobooks, 2026 tak — AI voice nahi, sirf human voice.'
+    text: 'Hindi + English audiobooks, up to 2026 — no AI voice, human voice only.'
   },
   {
     icon: TrendingUp,
-    title: 'Trading (seekhne wali videos)',
-    text: 'Share market, technical/fundamental analysis, candlesticks, options — sirf educational trading videos, 2026 tak.'
+    title: 'Trading (learning videos)',
+    text: 'Share market, technical and fundamental analysis, candlesticks, options — learning videos only, up to 2026.'
   },
   {
     icon: ListVideo,
     title: 'Playlists',
-    text: 'Apni collections banao, videos save karo, play all se dekho.'
+    text: 'Make your own collections, save videos, and play all.'
   },
   {
     icon: Sparkles,
     title: 'Liked + history',
-    text: 'Like karo, history dekho — sab kuch locally, bina login.'
+    text: 'Like and review history — everything locally, no login needed.'
   }
 ];
 
@@ -44,9 +44,9 @@ export default function AboutPage({ health }) {
           Sam<span>Tube</span>
         </h1>
         <p>
-          Ek YouTube video discovery app — Hindi aur English content, embedded playback, likes, history aur
-          playlists. Account optional hai: Custom Sections (permanent, database-backed) ke liye login zaroori hai,
-          baaki sab bina login chalta hai. Koi tracking nahi; tumhara data tumhara hai.
+          A YouTube video discovery app — Hindi and English content, embedded playback, likes, history, and
+          playlists. An account is optional: login is required only for Custom Sections (permanent and database-backed).
+          Everything else works without login. No tracking; your data is yours.
         </p>
         <div className="about-status">
           <span
@@ -55,12 +55,12 @@ export default function AboutPage({ health }) {
             }`}
           />
           {mode === 'checking'
-            ? 'Server status check ho raha hai…'
+            ? 'Checking server status...'
             : mode === 'live'
               ? 'YouTube Data API key detected — live mode'
               : mode === 'public'
-                ? 'Key-free public mode — bina API key chal raha hai'
-                : 'Backend offline — `npm run dev` chalao'}
+                ? 'Key-free public mode — running without an API key'
+                : 'Backend offline — run `npm run dev`'}
         </div>
       </section>
 
@@ -82,25 +82,25 @@ export default function AboutPage({ health }) {
       <section className="about-block">
         <div className="about-block-head">
           <KeyRound size={20} />
-          <h2>Optional: API key add karo</h2>
+          <h2>Optional: Add an API key</h2>
         </div>
         <p>
-          App bina key ke bhi chalta hai (public mode). Official quota aur zyada reliability ke liye Google Cloud
-          se free YouTube Data API v3 key lo:
+          The app also works without a key (public mode). For official quota and higher reliability, get a free
+          YouTube Data API v3 key from Google Cloud:
         </p>
         <ol className="steps">
-          <li>Google Cloud Console me project banao aur “YouTube Data API v3” enable karo.</li>
-          <li>Credentials → API key create karo.</li>
+          <li>Create a project in Google Cloud Console and enable "YouTube Data API v3".</li>
+          <li>Credentials → create an API key.</li>
           <li>
-            Root folder ke <code>.env</code> file me paste karo:
+            Paste it in the <code>.env</code> file in the root folder:
             <pre>
               <code>YOUTUBE_API_KEY=your_key_here</code>
             </pre>
           </li>
-          <li>Server restart karo — sidebar me “Live YouTube API” dikhega.</li>
+          <li>Restart the server — "Live YouTube API" will show in the sidebar.</li>
         </ol>
         <p className="muted small">
-          Key sirf server par rehti hai, browser tak kabhi nahi jaati. <code>.env</code> gitignored hai.
+          The key stays only on the server and never reaches the browser. <code>.env</code> is gitignored.
         </p>
       </section>
 
@@ -110,8 +110,8 @@ export default function AboutPage({ health }) {
           <h2>Data &amp; privacy</h2>
         </div>
         <p>
-          History, likes aur playlists browser ke <code>localStorage</code> me save hote hain. Browser data clear
-          karne par ye bhi chale jayenge. Koi account, koi tracking, koi server-side user data nahi.
+          History, likes, and playlists are saved in browser <code>localStorage</code>. Clearing browser
+          data will also remove them. There is no server-side user data beyond your login and saved sections.
         </p>
       </section>
 

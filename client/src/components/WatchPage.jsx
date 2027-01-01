@@ -1,28 +1,50 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AudioLines,
   ArrowLeft,
+  Ban,
+  BookmarkPlus,
   Check,
   Copy,
   ExternalLink,
+  Film,
   Heart,
   Languages,
   ListVideo,
+  Music2,
+  NotebookPen,
   Plus,
   RefreshCw,
+  RotateCcw,
+  ScreenShare,
+  Sparkles,
+  SlidersHorizontal,
   WifiOff,
   X
 } from 'lucide-react';
 import { api } from '../lib/api';
-import { initials, safeDescription, timeAgo } from '../lib/format';
+import { formatTimestamp, initials, parseTimestamp, safeDescription, timeAgo } from '../lib/format';
 import { goBack } from '../lib/router';
 import {
+  addVideoClip,
+  addVideoNote,
   addToHistory,
   addVideoToPlaylist,
+  blockChannel,
   createPlaylist,
   historyStore,
+  isChannelBlocked,
+  isVideoHidden,
   likedStore,
   removeVideoFromPlaylist,
+  DEFAULT_AMBIENT_SETTINGS,
+  setAmbientSettings,
+  unblockChannel,
+  useAmbientSettings,
   toggleLike,
+  useBlockedChannels,
+  useHideSeen,
+  useSeenVideos,
   useLikes,
   usePlaylists
 } from '../lib/store';
@@ -32,7 +54,52 @@ import VideoCard from './VideoCard';
 import { WatchSkeleton } from './Skeleton';
 import EmptyState from './EmptyState';
 
-export default function WatchPage({ id, language, topic = 'general', captionLanguage, onCaptionLanguageChange }) {
+function sampleThumbnailPalette(image) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 36;
+  canvas.height = 20;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('Canvas 2D context is unavailable.');
+
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  const averageEdge = (startX, endX) => {
+    let red = 0;
+    let green = 0;
+    let blue = 0;
+    let count = 0;
+
+    for (let y = 0; y < canvas.height; y += 1) {
+      for (let x = startX; x < endX; x += 1) {
+        const offset = (y * canvas.width + x) * 4;
+        red += pixels[offset];
+        green += pixels[offset + 1];
+        blue += pixels[offset + 2];
+        count += 1;
+      }
+    }
+
+    const hex = value => Math.round(value / count).toString(16).padStart(2, '0');
+    return `#${hex(red)}${hex(green)}${hex(blue)}`;
+  };
+
+  return {
+    left: averageEdge(0, 4),
+    right: averageEdge(canvas.width - 4, canvas.width)
+  };
+}
+
+export default function WatchPage({
+  id,
+  startAt = 0,
+  language,
+  topic = 'general',
+  captionLanguage,
+  onCaptionLanguageChange,
+  onSearch,
+  onAmbientChange,
+  onAmbientPaletteChange
+}) {
   const [video, setVideo] = useState(() => getRememberedVideo(id));
   const [related, setRelated] = useState([]);
   const [relatedStatus, setRelatedStatus] = useState('loading');
@@ -42,12 +109,140 @@ export default function WatchPage({ id, language, topic = 'general', captionLang
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [newPlaylist, setNewPlaylist] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [noteText, setNoteText] = useState('');
+  const [noteTime, setNoteTime] = useState(formatTimestamp(startAt || 0));
+  const [clipTitle, setClipTitle] = useState('');
+  const [clipStart, setClipStart] = useState(formatTimestamp(startAt || 0));
+  const [clipEnd, setClipEnd] = useState(formatTimestamp((startAt || 0) + 30));
+  const [ambient, setAmbient] = useState(false);
+  const [ambientSettingsOpen, setAmbientSettingsOpen] = useState(false);
+  const [thumbnailPaletteResult, setThumbnailPaletteResult] = useState(null);
+  const [recording, setRecording] = useState(false);
   const popoverRef = useRef(null);
+  const recorderRef = useRef(null);
+  const streamRef = useRef(null);
+  const chunksRef = useRef([]);
+  const ambientStageRef = useRef(null);
+  const ambientLivePaletteRef = useRef(null);
+  const playerFrameRef = useRef(null);
 
+  const storedAmbientSettings = useAmbientSettings();
+  const ambientSettings = useMemo(
+    () => ({ ...DEFAULT_AMBIENT_SETTINGS, ...storedAmbientSettings }),
+    [storedAmbientSettings]
+  );
   const liked = useLikes();
+  const blockedChannels = useBlockedChannels();
+  const hideSeen = useHideSeen();
+  const seenVideos = useSeenVideos();
   const playlists = usePlaylists();
   const notify = useToast();
   const isLiked = liked.some(item => item.id === id);
+  const channelBlocked = isChannelBlocked(video, blockedChannels);
+  const visibleRelated = related.filter(item => !isVideoHidden(item, { blockedChannels, hideSeen, seenVideos }));
+  const thumbnailPalette = thumbnailPaletteResult?.thumbnail === video?.thumbnail
+    ? thumbnailPaletteResult.palette
+    : null;
+
+  useEffect(() => {
+    setNoteTime(formatTimestamp(startAt || 0));
+    setClipStart(formatTimestamp(startAt || 0));
+    setClipEnd(formatTimestamp((startAt || 0) + 30));
+  }, [id, startAt]);
+
+  useEffect(() => {
+    const thumbnail = video?.thumbnail;
+    if (!thumbnail) return undefined;
+
+    let active = true;
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => {
+      try {
+        const palette = sampleThumbnailPalette(image);
+        if (active) setThumbnailPaletteResult({ thumbnail, palette });
+      } catch (error) {
+        console.warn('Could not sample colors from the video thumbnail.', error);
+        if (active) setThumbnailPaletteResult({ thumbnail, palette: null });
+      }
+    };
+    image.onerror = error => {
+      console.warn('Could not load the video thumbnail for Ambient colors.', error);
+      if (active) setThumbnailPaletteResult({ thumbnail, palette: null });
+    };
+    image.src = thumbnail;
+
+    return () => {
+      active = false;
+      image.onload = null;
+      image.onerror = null;
+    };
+  }, [video?.thumbnail]);
+
+  useEffect(() => {
+    return () => {
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') recorderRef.current.stop();
+      streamRef.current?.getTracks().forEach(track => track.stop());
+    };
+  }, []);
+
+  useEffect(() => {
+    const palette = thumbnailPalette;
+    onAmbientChange?.(ambient && video?.thumbnail
+      ? { thumbnail: video.thumbnail, palette, settings: ambientSettings }
+      : null);
+  }, [ambient, ambientSettings, thumbnailPalette, video?.thumbnail, onAmbientChange]);
+
+  useEffect(() => {
+    const applyPalette = palette => {
+      const stage = ambientStageRef.current;
+      if (stage) {
+        if (palette) {
+          stage.style.setProperty('--ambient-live-left-color', palette.left);
+          stage.style.setProperty('--ambient-live-right-color', palette.right);
+          stage.classList.add('has-live-video-colors');
+        } else {
+          stage.style.removeProperty('--ambient-live-left-color');
+          stage.style.removeProperty('--ambient-live-right-color');
+          stage.classList.remove('has-live-video-colors');
+        }
+      }
+      onAmbientPaletteChange?.(palette);
+    };
+
+    if (!ambient || !ambientSettings.useLiveVideoColors) {
+      ambientLivePaletteRef.current = null;
+      applyPalette(null);
+      return undefined;
+    }
+
+    const handleMessage = event => {
+      if (event.origin !== 'https://www.youtube-nocookie.com') return;
+      if (event.source !== playerFrameRef.current?.contentWindow) return;
+
+      const message = event.data;
+      if (
+        message?.channel !== 'samtube-ambient-bridge' ||
+        message.type !== 'palette' ||
+        message.videoId !== id ||
+        !/^#[\da-f]{6}$/i.test(message.left) ||
+        !/^#[\da-f]{6}$/i.test(message.right)
+      ) return;
+
+      const palette = { left: message.left, right: message.right };
+      ambientLivePaletteRef.current = palette;
+      applyPalette(palette);
+    };
+
+    window.addEventListener('message', handleMessage);
+    if (ambientLivePaletteRef.current) applyPalette(ambientLivePaletteRef.current);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [ambient, ambientSettings.useLiveVideoColors, id, onAmbientPaletteChange]);
+
+  useEffect(() => () => {
+    onAmbientChange?.(null);
+    onAmbientPaletteChange?.(null);
+  }, [onAmbientChange, onAmbientPaletteChange]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -82,7 +277,7 @@ export default function WatchPage({ id, language, topic = 'general', captionLang
         if (err.name === 'AbortError') return;
         if (fallback) {
           setStatus('ready');
-          notify('Details refresh nahi hui — saved info se dikha rahe hain.');
+          notify('Could not refresh details. Showing saved info.');
         } else {
           setError(err.message);
           setStatus('error');
@@ -148,14 +343,14 @@ export default function WatchPage({ id, language, topic = 'general', captionLang
   function handleLike() {
     if (!video) return;
     const nowLiked = toggleLike(video);
-    notify(nowLiked ? 'Liked videos me add ho gaya.' : 'Liked videos se hata diya.', nowLiked ? 'success' : 'info');
+    notify(nowLiked ? 'Added to Liked videos.' : 'Removed from Liked videos.', nowLiked ? 'success' : 'info');
   }
 
   async function copyLink() {
     const url = `https://youtu.be/${id}`;
     try {
       await navigator.clipboard.writeText(url);
-      notify('Link copy ho gaya.', 'success');
+      notify('Link copied.', 'success');
     } catch {
       notify(url, 'info');
     }
@@ -167,7 +362,142 @@ export default function WatchPage({ id, language, topic = 'general', captionLang
     if (!playlist) return;
     if (video) addVideoToPlaylist(playlist.id, video);
     setNewPlaylist('');
-    notify(`“${playlist.name}” ban gayi aur video save ho gaya.`, 'success');
+    notify(`Playlist "${playlist.name}" created and video saved.`, 'success');
+  }
+
+  function saveNote(event) {
+    event.preventDefault();
+    const timestamp = parseTimestamp(noteTime);
+    const note = timestamp === null ? null : addVideoNote(video, noteText, timestamp);
+    if (!note) {
+      notify('Add a note and a valid timestamp in seconds.', 'error');
+      return;
+    }
+    setNoteText('');
+    notify(`Note saved at ${formatTimestamp(note.timeSeconds)}.`, 'success');
+  }
+
+  function saveClip(event) {
+    event.preventDefault();
+    const start = parseTimestamp(clipStart);
+    const end = parseTimestamp(clipEnd);
+    const clip = start === null || end === null ? null : addVideoClip(video, clipTitle, start, end);
+    if (!clip) {
+      notify('Clip end time must be later than its start time.', 'error');
+      return;
+    }
+    setClipTitle('');
+    notify(`Clip saved (${formatTimestamp(clip.startSeconds)}–${formatTimestamp(clip.endSeconds)}).`, 'success');
+  }
+
+  function toggleBlockedChannel() {
+    if (!video) return;
+    if (channelBlocked) {
+      unblockChannel(video.channelId || String(video.channel || '').trim().toLowerCase());
+      notify('Channel unblocked.', 'success');
+    } else if (blockChannel(video)) {
+      notify(`${video.channel || 'Channel'} hidden from discovery feeds.`, 'success');
+    } else {
+      notify('This video does not include enough channel information to block it.', 'error');
+    }
+  }
+
+  function searchSimilarSongs(kind) {
+    if (!video) return;
+    const query = kind === 'artist'
+      ? `${video.channel} best songs`
+      : kind === 'cover'
+        ? `${video.title} acoustic cover`
+        : `${video.title} similar songs`;
+    onSearch?.(query, { topic: 'general', category: 'All' });
+  }
+
+  async function startRecording() {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getDisplayMedia || typeof window.MediaRecorder === 'undefined') {
+      notify('Screen recording is not supported here. Use a modern browser over HTTPS or localhost.', 'error');
+      return;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      const Recorder = window.MediaRecorder;
+      const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+        .find(type => typeof Recorder.isTypeSupported === 'function' && Recorder.isTypeSupported(type));
+      const recorder = mimeType ? new Recorder(stream, { mimeType }) : new Recorder(stream);
+      let recordingFailed = false;
+      streamRef.current = stream;
+      chunksRef.current = [];
+      recorderRef.current = recorder;
+      recorder.ondataavailable = event => {
+        if (event.data?.size) chunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => {
+        recordingFailed = true;
+        notify('Recording failed. Try sharing the browser tab again.', 'error');
+        if (recorder.state !== 'inactive') recorder.stop();
+      };
+      recorder.onstop = () => {
+        const chunks = chunksRef.current;
+        chunksRef.current = [];
+        recorderRef.current = null;
+        streamRef.current?.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
+        setRecording(false);
+        if (!chunks.length) {
+          notify('No recording data was captured.', 'error');
+          return;
+        }
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const safeTitle = String(video?.title || 'SamTube recording').replace(/[^a-z0-9-]+/gi, '-').replace(/^-|-$/g, '').slice(0, 60);
+        link.href = objectUrl;
+        link.download = `${safeTitle || 'samtube-recording'}.webm`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+        notify(
+          recordingFailed
+            ? 'A partial recording was saved as WebM after a recording error.'
+            : 'Recording saved as a WebM file. Browser tab audio depends on your sharing choice.',
+          recordingFailed ? 'info' : 'success'
+        );
+      };
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        if (recorder.state !== 'inactive') recorder.stop();
+      }, { once: true });
+      recorder.start(1000);
+      setRecording(true);
+    } catch (err) {
+      stream?.getTracks().forEach(track => track.stop());
+      if (streamRef.current === stream) streamRef.current = null;
+      if (recorderRef.current?.state !== 'recording') recorderRef.current = null;
+      chunksRef.current = [];
+      setRecording(false);
+      if (err.name === 'NotAllowedError') {
+        notify('Recording cancelled. Choose this browser tab and allow sharing to start.', 'info');
+      } else {
+        notify(err.message || 'Could not start screen recording.', 'error');
+      }
+    }
+  }
+
+  function stopRecording() {
+    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+  }
+
+  function toggleAmbient() {
+    if (ambient) setAmbientSettingsOpen(false);
+    setAmbient(value => !value);
+  }
+
+  function updateAmbientSetting(key, value) {
+    setAmbientSettings({ ...ambientSettings, [key]: value });
+  }
+
+  function resetAmbientSettings() {
+    setAmbientSettings(DEFAULT_AMBIENT_SETTINGS);
   }
 
   if (status === 'loading' && !video) {
@@ -186,7 +516,7 @@ export default function WatchPage({ id, language, topic = 'general', captionLang
             {error.includes('connect') ? <WifiOff size={26} /> : <RefreshCw size={26} />}
           </span>
           <div>
-            <strong>Video load nahi hua</strong>
+            <strong>Video could not load</strong>
             <p>{error}</p>
             <div className="inline-actions">
               <button className="btn btn-primary" onClick={() => setAttempt(value => value + 1)}>
@@ -205,7 +535,7 @@ export default function WatchPage({ id, language, topic = 'general', captionLang
   if (!video) return null;
 
   const playerLang = language === 'all' ? 'hi' : language;
-  const playerSrc = `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1&cc_load_policy=1&cc_lang_pref=${captionLanguage}&hl=${playerLang}`;
+  const playerSrc = `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1&cc_load_policy=1&cc_lang_pref=${captionLanguage}&hl=${playerLang}${startAt > 0 ? `&start=${startAt}` : ''}`;
   const description = safeDescription(video.description);
 
   return (
@@ -216,21 +546,150 @@ export default function WatchPage({ id, language, topic = 'general', captionLang
 
       <div className="watch-layout">
         <div className="player-column">
-          <div className="player-frame">
-            <iframe
-              key={id}
-              src={playerSrc}
-              title={video.title}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              referrerPolicy="strict-origin-when-cross-origin"
-              allowFullScreen
-            />
+          <div
+            ref={ambientStageRef}
+            className={`ambient-stage ${ambient ? 'is-active' : ''}`}
+            style={{
+              '--ambient-intensity': ambientSettings.intensity / 100,
+              '--ambient-left-color': ambientSettings.useLiveVideoColors && thumbnailPalette
+                ? thumbnailPalette.left
+                : ambientSettings.leftColor,
+              '--ambient-right-color': ambientSettings.useLiveVideoColors && thumbnailPalette
+                ? thumbnailPalette.right
+                : ambientSettings.rightColor,
+              '--ambient-blur': `${ambientSettings.blur}px`,
+              '--ambient-spread': ambientSettings.spread / 100,
+              '--ambient-saturation': ambientSettings.saturation / 100,
+              '--ambient-brightness': ambientSettings.brightness / 100,
+              '--ambient-speed': `${ambientSettings.animationSpeed}s`,
+              '--ambient-motion': ambientSettings.animation ? 'running' : 'paused',
+              '--ambient-vignette': ambientSettings.vignette / 100
+            }}
+          >
+            {ambient ? (
+              <div className="ambient-light" aria-hidden="true">
+                <img className="ambient-art ambient-art-main" src={video.thumbnail} alt="" />
+                <img className="ambient-art ambient-art-warm" src={video.thumbnail} alt="" />
+                <img className="ambient-art ambient-art-cool" src={video.thumbnail} alt="" />
+                <span className="ambient-wash" />
+                <span className="ambient-local-vignette" />
+              </div>
+            ) : null}
+            <div className="player-frame">
+              <iframe
+                key={`${id}-${startAt}`}
+                ref={playerFrameRef}
+                src={playerSrc}
+                title={video.title}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allowFullScreen
+              />
+            </div>
           </div>
           <p className="player-hint">
-            Video yahan na chale?{' '}
+            Video not playing here?{' '}
             <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">
-              YouTube par kholo ↗
+              Open on YouTube ↗
             </a>
+          </p>
+
+          <div className="watch-tools">
+            <button className={`pill-btn ${ambient ? 'active' : ''}`} onClick={toggleAmbient} aria-pressed={ambient}>
+              <AudioLines size={16} /> Ambient {ambient ? 'on' : 'off'}
+            </button>
+            <button
+              className={`pill-btn ${ambientSettingsOpen ? 'active' : ''}`}
+              onClick={() => setAmbientSettingsOpen(open => !open)}
+              aria-expanded={ambientSettingsOpen}
+            >
+              <SlidersHorizontal size={16} /> Ambient settings
+            </button>
+            <button className={`pill-btn ${recording ? 'active recording' : ''}`} onClick={recording ? stopRecording : startRecording}>
+              <ScreenShare size={16} /> {recording ? 'Stop recording' : 'Record screen'}
+            </button>
+            <button className={`pill-btn ${channelBlocked ? 'active' : ''}`} onClick={toggleBlockedChannel} aria-pressed={channelBlocked}>
+              <Ban size={16} /> {channelBlocked ? 'Unblock channel' : 'Block channel'}
+            </button>
+          </div>
+          {ambientSettingsOpen ? (
+            <section className="ambient-settings-panel" aria-label="Ambient effect settings">
+              <div className="ambient-settings-header">
+                <div>
+                  <strong>Ambient settings</strong>
+                  <span>Live frame colors need the SamTube bridge extension; thumbnail colors are the fallback.</span>
+                </div>
+                <button className="pill-btn ambient-reset" onClick={resetAmbientSettings}>
+                  <RotateCcw size={14} /> Reset
+                </button>
+              </div>
+              <div className="ambient-settings-grid">
+                <label className="ambient-setting">
+                  <span>Glow intensity <output>{ambientSettings.intensity}%</output></span>
+                  <input type="range" min="0" max="100" step="5" value={ambientSettings.intensity}
+                    onChange={event => updateAmbientSetting('intensity', Number(event.target.value))} />
+                </label>
+                <label className="ambient-setting">
+                  <span>Blur <output>{ambientSettings.blur}px</output></span>
+                  <input type="range" min="20" max="160" step="5" value={ambientSettings.blur}
+                    onChange={event => updateAmbientSetting('blur', Number(event.target.value))} />
+                </label>
+                <label className="ambient-setting">
+                  <span>Glow spread <output>{ambientSettings.spread}%</output></span>
+                  <input type="range" min="50" max="180" step="5" value={ambientSettings.spread}
+                    onChange={event => updateAmbientSetting('spread', Number(event.target.value))} />
+                </label>
+                <label className="ambient-setting">
+                  <span>Saturation <output>{ambientSettings.saturation}%</output></span>
+                  <input type="range" min="50" max="300" step="10" value={ambientSettings.saturation}
+                    onChange={event => updateAmbientSetting('saturation', Number(event.target.value))} />
+                </label>
+                <label className="ambient-setting">
+                  <span>Brightness <output>{ambientSettings.brightness}%</output></span>
+                  <input type="range" min="50" max="150" step="5" value={ambientSettings.brightness}
+                    onChange={event => updateAmbientSetting('brightness', Number(event.target.value))} />
+                </label>
+                <label className="ambient-setting">
+                  <span>Edge darkness <output>{ambientSettings.vignette}%</output></span>
+                  <input type="range" min="0" max="70" step="5" value={ambientSettings.vignette}
+                    onChange={event => updateAmbientSetting('vignette', Number(event.target.value))} />
+                </label>
+                <label className="ambient-setting">
+                  <span>Custom left color</span>
+                  <input type="color" value={ambientSettings.leftColor}
+                    onChange={event => updateAmbientSetting('leftColor', event.target.value)} />
+                </label>
+                <label className="ambient-setting">
+                  <span>Custom right color</span>
+                  <input type="color" value={ambientSettings.rightColor}
+                    onChange={event => updateAmbientSetting('rightColor', event.target.value)} />
+                </label>
+                <label className="ambient-setting ambient-checkbox">
+                  <input type="checkbox" checked={ambientSettings.useLiveVideoColors}
+                    onChange={event => updateAmbientSetting('useLiveVideoColors', event.target.checked)} />
+                  <span>Match colors to video frames</span>
+                </label>
+                <label className="ambient-setting ambient-checkbox">
+                  <input type="checkbox" checked={ambientSettings.fullScreen}
+                    onChange={event => updateAmbientSetting('fullScreen', event.target.checked)} />
+                  <span>Glow across the whole screen</span>
+                </label>
+                <label className="ambient-setting ambient-checkbox">
+                  <input type="checkbox" checked={ambientSettings.animation}
+                    onChange={event => updateAmbientSetting('animation', event.target.checked)} />
+                  <span>Animate the glow</span>
+                </label>
+                <label className="ambient-setting">
+                  <span>Animation speed <output>{ambientSettings.animationSpeed}s</output></span>
+                  <input type="range" min="4" max="36" step="1" value={ambientSettings.animationSpeed}
+                    disabled={!ambientSettings.animation}
+                    onChange={event => updateAmbientSetting('animationSpeed', Number(event.target.value))} />
+                </label>
+              </div>
+            </section>
+          ) : null}
+          <p className="player-hint">
+            Recording asks permission to share a screen or tab. Choose this tab and enable tab audio if your browser offers it.
           </p>
 
           <h1 className="watch-title">{video.title}</h1>
@@ -283,10 +742,10 @@ export default function WatchPage({ id, language, topic = 'general', captionLang
                               onClick={() => {
                                 if (saved) {
                                   removeVideoFromPlaylist(playlist.id, id);
-                                  notify(`“${playlist.name}” se hata diya.`);
+                                  notify(`Removed from "${playlist.name}".`);
                                 } else {
                                   addVideoToPlaylist(playlist.id, video);
-                                  notify(`“${playlist.name}” me save ho gaya.`, 'success');
+                                  notify(`Saved to "${playlist.name}".`, 'success');
                                 }
                               }}
                             >
@@ -296,7 +755,7 @@ export default function WatchPage({ id, language, topic = 'general', captionLang
                           );
                         })
                       ) : (
-                        <p className="popover-empty">Abhi koi playlist nahi — niche nayi banao.</p>
+                        <p className="popover-empty">No playlists yet — create one below.</p>
                       )}
                     </div>
 
@@ -344,14 +803,14 @@ export default function WatchPage({ id, language, topic = 'general', captionLang
               <option value="en">English</option>
             </select>
             <span className="caption-help">
-              Captions tabhi dikhenge jab video me us language ki track available ho.
+              Captions appear only when the video has a track in the selected language.
             </span>
           </div>
 
           <div className={`description-box ${descOpen ? 'open' : ''}`}>
             <p>
               {description ||
-                'Is video ki description available nahi hai. Poori details ke liye YouTube par kholo.'}
+                'No description is available for this video. Open it on YouTube for full details.'}
             </p>
             {description.length > 220 ? (
               <button className="desc-toggle" onClick={() => setDescOpen(open => !open)}>
@@ -359,6 +818,63 @@ export default function WatchPage({ id, language, topic = 'general', captionLang
               </button>
             ) : null}
           </div>
+
+          <section className="watch-feature-panel">
+            <div className="feature-panel-head">
+              <div>
+                <p className="eyebrow">Learn from this video</p>
+                <h2><NotebookPen size={20} /> Notes &amp; clips</h2>
+              </div>
+              <a className="btn btn-ghost small" href="#/library">Open library</a>
+            </div>
+            <div className="watch-feature-grid">
+              <form className="watch-save-form" onSubmit={saveNote}>
+                <h3><BookmarkPlus size={16} /> Timestamp note</h3>
+                <label>
+                  Note
+                  <textarea value={noteText} onChange={event => setNoteText(event.target.value)} maxLength={1000} required placeholder="What do you want to remember?" />
+                </label>
+                <label>
+                  Timestamp
+                  <input type="text" inputMode="numeric" placeholder="mm:ss" maxLength={8} value={noteTime} onChange={event => setNoteTime(event.target.value)} required />
+                </label>
+                <span className="muted small">Opens at {formatTimestamp(parseTimestamp(noteTime) ?? 0)}.</span>
+                <button className="btn btn-primary small" type="submit" disabled={!noteText.trim()}>Save note</button>
+              </form>
+
+              <form className="watch-save-form" onSubmit={saveClip}>
+                <h3><Film size={16} /> Save a clip range</h3>
+                <label>
+                  Clip name
+                  <input value={clipTitle} onChange={event => setClipTitle(event.target.value)} maxLength={100} placeholder="Optional title" />
+                </label>
+                <div className="clip-time-fields">
+                  <label>
+                    Start (mm:ss)
+                    <input type="text" inputMode="numeric" placeholder="mm:ss" maxLength={8} value={clipStart} onChange={event => setClipStart(event.target.value)} required />
+                  </label>
+                  <label>
+                    End (mm:ss)
+                    <input type="text" inputMode="numeric" placeholder="mm:ss" maxLength={8} value={clipEnd} onChange={event => setClipEnd(event.target.value)} required />
+                  </label>
+                </div>
+                <span className="muted small">{formatTimestamp(parseTimestamp(clipStart) ?? 0)}–{formatTimestamp(parseTimestamp(clipEnd) ?? 0)}</span>
+                <button className="btn btn-primary small" type="submit">Save clip</button>
+              </form>
+            </div>
+          </section>
+
+          <section className="watch-feature-panel song-search-panel">
+            <div>
+              <p className="eyebrow">Explore music</p>
+              <h2><Music2 size={20} /> Similar-song searches</h2>
+            </div>
+            <div className="inline-actions">
+              <button className="btn btn-ghost small" onClick={() => searchSimilarSongs('similar')}><Sparkles size={15} /> Similar songs</button>
+              <button className="btn btn-ghost small" onClick={() => searchSimilarSongs('artist')}><Music2 size={15} /> Artist's songs</button>
+              <button className="btn btn-ghost small" onClick={() => searchSimilarSongs('cover')}><Film size={15} /> Acoustic covers</button>
+            </div>
+          </section>
         </div>
 
         <aside className="related-column">
@@ -367,19 +883,26 @@ export default function WatchPage({ id, language, topic = 'general', captionLang
             <span>{related.length ? `${related.length} related` : 'Related videos'}</span>
           </div>
 
-          {related.length ? (
+          {visibleRelated.length ? (
             <div className="related-list">
-              {related.map(item => (
-                <VideoCard key={item.id} video={item} compact />
+              {visibleRelated.map(item => (
+                <VideoCard
+                  key={item.id}
+                  video={item}
+                  compact
+                  onBlockChannel={itemToBlock => {
+                    if (blockChannel(itemToBlock)) notify(`${itemToBlock.channel || 'Channel'} hidden from discovery feeds.`, 'success');
+                  }}
+                />
               ))}
             </div>
           ) : relatedStatus === 'loading' ? (
-            <p className="muted small">Related videos load ho rahe hain…</p>
+            <p className="muted small">Loading related videos...</p>
           ) : (
             <EmptyState
               icon={<ListVideo size={24} />}
-              title="Koi related video nahi"
-              message="Home page par wapas jaake aur videos explore karo."
+              title="No related videos"
+              message="Go back to the home page to explore more videos."
               actionLabel="Go home"
               onAction={() => {
                 window.location.hash = '#/';

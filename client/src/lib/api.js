@@ -47,7 +47,7 @@ async function request(path, { signal, retries = 2, method = 'GET', body } = {})
     } catch (error) {
       if (error.name === 'AbortError') throw error;
       throw new ApiError(
-        'Server se connect nahi ho paya. Kya backend chal raha hai? (npm run dev)',
+        'Could not connect to the server. Is the backend running? (npm run dev)',
         0,
         'NETWORK_ERROR'
       );
@@ -66,7 +66,7 @@ async function request(path, { signal, retries = 2, method = 'GET', body } = {})
 
     const message =
       response.status === 429
-        ? 'Thoda wait karo — server busy hai. 10 second baad Try again dabao.'
+        ? 'Server is busy. Wait 10 seconds and tap Try again.'
         : data.error || `Request failed (${response.status})`;
     throw new ApiError(message, response.status, data.code);
   }

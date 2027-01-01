@@ -15,9 +15,9 @@ export default function PlaylistDetailPage({ id }) {
       <div className="page">
         <EmptyState
           icon={<ListVideo size={30} />}
-          title="Playlist nahi mili"
-          message="Ho sakta hai ye delete ho gayi ho. Playlists page se nayi banao."
-          actionLabel="Playlists kholo"
+          title="Playlist not found"
+          message="It may have been deleted. Create a new one from the Playlists page."
+          actionLabel="Open Playlists"
           onAction={() => {
             window.location.hash = '#/playlists';
           }}
@@ -27,9 +27,9 @@ export default function PlaylistDetailPage({ id }) {
   }
 
   function remove() {
-    if (!window.confirm(`“${playlist.name}” playlist delete karni hai?`)) return;
+    if (!window.confirm(`Delete playlist "${playlist.name}"?`)) return;
     deletePlaylist(playlist.id);
-    notify('Playlist delete ho gayi.');
+    notify('Playlist deleted.');
     window.location.hash = '#/playlists';
   }
 
@@ -87,7 +87,7 @@ export default function PlaylistDetailPage({ id }) {
               video={video}
               onRemove={item => {
                 removeVideoFromPlaylist(playlist.id, item.id);
-                notify('Playlist se video hata diya.');
+                notify('Removed video from playlist.');
               }}
             />
           ))}
@@ -95,9 +95,9 @@ export default function PlaylistDetailPage({ id }) {
       ) : (
         <EmptyState
           icon={<ListVideo size={30} />}
-          title="Playlist khaali hai"
-          message="Kisi bhi video ko kholo aur “Save” dabake is playlist me add karo."
-          actionLabel="Videos explore karo"
+          title="Playlist is empty"
+          message="Open any video and tap Save to add it to this playlist."
+          actionLabel="Explore videos"
           onAction={() => {
             window.location.hash = '#/';
           }}

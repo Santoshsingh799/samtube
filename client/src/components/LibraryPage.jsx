@@ -20,17 +20,17 @@ export default function LibraryPage({ type }) {
   const items = isHistory ? history : liked;
   const title = isHistory ? 'Watch history' : 'Liked videos';
   const subtitle = isHistory
-    ? 'Jo videos tumne dekhi — sab tumhare browser me save hai.'
-    : 'Jo videos pasand aayi — yahan se dobara dekho.';
+    ? 'Videos you watched — all saved in your browser.'
+    : 'Videos you liked — watch them again here.';
   const Icon = isHistory ? Clock3 : Heart;
 
   function clearAll() {
     if (!items.length) return;
-    const label = isHistory ? 'Poori watch history' : 'Saare liked videos';
-    if (!window.confirm(`${label} clear karni hai? Ye action undo nahi hoga.`)) return;
+    const label = isHistory ? 'Full watch history' : 'All liked videos';
+    if (!window.confirm(`${label} — clear it? This action cannot be undone.`)) return;
     if (isHistory) clearHistory();
     else clearLikes();
-    notify(`${label} clear ho gayi.`, 'success');
+    notify(`${label} cleared.`, 'success');
   }
 
   function removeItem(video) {
@@ -39,7 +39,7 @@ export default function LibraryPage({ type }) {
     } else {
       likedStore.set(current => current.filter(item => item.id !== video.id));
     }
-    notify(isHistory ? 'History se hata diya.' : 'Liked videos se hata diya.');
+    notify(isHistory ? 'Removed from history.' : 'Removed from liked videos.');
   }
 
   return (
@@ -73,13 +73,13 @@ export default function LibraryPage({ type }) {
       ) : (
         <EmptyState
           icon={<Icon size={30} />}
-          title={isHistory ? 'History abhi khaali hai' : 'Abhi koi liked video nahi'}
+          title={isHistory ? 'History is empty' : 'No liked videos yet'}
           message={
             isHistory
-              ? 'Jab bhi koi video kholo, wo automatically yahan aa jayegi.'
-              : 'Video par heart dabao — wo yahan save ho jayegi.'
+              ? 'Whenever you open a video, it will appear here automatically.'
+              : 'Tap the heart on a video — it will be saved here.'
           }
-          actionLabel="Videos explore karo"
+          actionLabel="Explore videos"
           onAction={() => {
             window.location.hash = '#/';
           }}

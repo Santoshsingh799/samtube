@@ -8,7 +8,12 @@ require('dotenv').config();
 const { Pool } = require('pg');
 
 function isConfigured() {
-  return Boolean((process.env.DATABASE_URL || '').trim());
+  const url = (process.env.DATABASE_URL || '').trim();
+  if (!url) return false;
+  // Treat placeholder/example values as not configured so a fresh clone
+  // does not try to connect with a fake password and crash on startup.
+  if (/CHANGE_ME|your_password/i.test(url)) return false;
+  return true;
 }
 
 let pool = null;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Topbar from './components/Topbar';
 import Sidebar from './components/Sidebar';
 import HomePage from './components/HomePage';
@@ -11,25 +11,44 @@ import AuthPage from './components/AuthPage';
 import SectionsPage from './components/SectionsPage';
 import SectionBuilder from './components/SectionBuilder';
 import SectionFeedPage from './components/SectionFeedPage';
+import TodayPage from './components/TodayPage';
+import FeatureLibraryPage from './components/FeatureLibraryPage';
 import { api } from './lib/api';
 import { navigate, useHashRoute } from './lib/router';
-import { setPreference, setUser, usePrefs, useUser } from './lib/store';
+import { completeStudyTimer, setPreference, setUser, usePrefs, useStudyTimer, useUser } from './lib/store';
+import { useToast } from './components/Toast';
 
 export default function App() {
   const route = useHashRoute();
   const prefs = usePrefs();
+  const studyTimer = useStudyTimer();
   const user = useUser();
+  const notify = useToast();
   const [searchText, setSearchText] = useState('');
   const [query, setQuery] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [health, setHealth] = useState(null);
+  const [ambientVisual, setAmbientVisual] = useState(null);
+  const ambientScreenRef = useRef(null);
+  const ambientLivePaletteRef = useRef(null);
 
   const language = prefs.language || 'all';
   const sort = prefs.sort || 'smart';
   const topic = prefs.topic || 'general';
   const captionLanguage = prefs.captionLanguage || (language === 'all' ? 'hi' : language);
   const category = prefs.category || 'All';
+
+  useEffect(() => {
+    if (studyTimer.status !== 'running') return undefined;
+    const checkCompletion = () => {
+      const awardedXp = completeStudyTimer();
+      if (awardedXp) notify(`Focus session complete — you earned ${awardedXp} XP!`, 'success');
+    };
+    checkCompletion();
+    const timer = window.setInterval(checkCompletion, 1000);
+    return () => window.clearInterval(timer);
+  }, [studyTimer.status, studyTimer.endAt, notify]);
 
   useEffect(() => {
     let active = true;
@@ -70,11 +89,66 @@ export default function App() {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [route.view, route.id]);
 
-  const handleSearch = useCallback(text => {
+  const handleSearch = useCallback((text, options = {}) => {
+    setSearchText(text);
     setQuery(text);
+    if (options.topic) setPreference('topic', options.topic);
+    if (options.category) setPreference('category', options.category);
     setRefreshKey(value => value + 1);
     if (window.location.hash !== '#/' && window.location.hash !== '') navigate('/');
   }, []);
+
+  const handleApplySearch = useCallback(search => {
+    const text = String(search?.query || '').trim();
+    setSearchText(text);
+    setQuery(text);
+    setPreference('language', search?.language || 'all');
+    if (search?.language && search.language !== 'all') setPreference('captionLanguage', search.language);
+    setPreference('topic', search?.topic || 'general');
+    setPreference('category', search?.category || 'All');
+    setPreference('sort', search?.sort || 'smart');
+    setRefreshKey(value => value + 1);
+    navigate('/');
+  }, []);
+
+  const handleAmbientChange = useCallback(visual => {
+    setAmbientVisual(visual || null);
+    if (!visual) {
+      ambientLivePaletteRef.current = null;
+      ambientScreenRef.current?.classList.remove('has-live-video-colors');
+    }
+  }, []);
+
+  const handleAmbientPaletteChange = useCallback(palette => {
+    ambientLivePaletteRef.current = palette;
+    const layer = ambientScreenRef.current;
+    if (!layer) return;
+
+    if (palette) {
+      layer.style.setProperty('--ambient-live-left-color', palette.left);
+      layer.style.setProperty('--ambient-live-right-color', palette.right);
+      layer.classList.add('has-live-video-colors');
+    } else {
+      layer.style.removeProperty('--ambient-live-left-color');
+      layer.style.removeProperty('--ambient-live-right-color');
+      layer.classList.remove('has-live-video-colors');
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    const layer = ambientScreenRef.current;
+    const palette = ambientLivePaletteRef.current;
+    if (!layer) return;
+    if (ambientVisual?.settings.useLiveVideoColors && palette) {
+      layer.style.setProperty('--ambient-live-left-color', palette.left);
+      layer.style.setProperty('--ambient-live-right-color', palette.right);
+      layer.classList.add('has-live-video-colors');
+    } else {
+      layer.style.removeProperty('--ambient-live-left-color');
+      layer.style.removeProperty('--ambient-live-right-color');
+      layer.classList.remove('has-live-video-colors');
+    }
+  }, [ambientVisual]);
 
   const handleLanguage = useCallback(value => {
     setPreference('language', value);
@@ -158,6 +232,35 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      {ambientVisual?.settings.fullScreen ? (
+        <div
+          ref={ambientScreenRef}
+          className="ambient-screen-layer"
+          style={{
+            '--ambient-intensity': ambientVisual.settings.intensity / 100,
+            '--ambient-left-color': ambientVisual.settings.useLiveVideoColors && ambientVisual.palette
+              ? ambientVisual.palette.left
+              : ambientVisual.settings.leftColor,
+            '--ambient-right-color': ambientVisual.settings.useLiveVideoColors && ambientVisual.palette
+              ? ambientVisual.palette.right
+              : ambientVisual.settings.rightColor,
+            '--ambient-blur': `${ambientVisual.settings.blur}px`,
+            '--ambient-spread': ambientVisual.settings.spread / 100,
+            '--ambient-saturation': ambientVisual.settings.saturation / 100,
+            '--ambient-brightness': ambientVisual.settings.brightness / 100,
+            '--ambient-speed': `${ambientVisual.settings.animationSpeed}s`,
+            '--ambient-motion': ambientVisual.settings.animation ? 'running' : 'paused',
+            '--ambient-vignette': ambientVisual.settings.vignette / 100
+          }}
+          aria-hidden="true"
+        >
+          <img className="ambient-screen-art ambient-screen-main" src={ambientVisual.thumbnail} alt="" />
+          <img className="ambient-screen-art ambient-screen-warm" src={ambientVisual.thumbnail} alt="" />
+          <img className="ambient-screen-art ambient-screen-cool" src={ambientVisual.thumbnail} alt="" />
+          <span className="ambient-screen-color-wash" />
+          <span className="ambient-screen-vignette" />
+        </div>
+      ) : null}
       <Topbar
         searchText={searchText}
         onSearchTextChange={setSearchText}
@@ -209,14 +312,21 @@ export default function App() {
 
           {route.view === 'watch' ? (
             <WatchPage
-              key={route.id}
+              key={`${route.id}-${route.startAt}`}
               id={route.id}
+              startAt={route.startAt}
               language={language}
               topic={topic}
               captionLanguage={captionLanguage}
+              onSearch={handleSearch}
+              onAmbientChange={handleAmbientChange}
+              onAmbientPaletteChange={handleAmbientPaletteChange}
               onCaptionLanguageChange={value => setPreference('captionLanguage', value)}
             />
           ) : null}
+
+          {route.view === 'today' ? <TodayPage onApplySearch={handleApplySearch} /> : null}
+          {route.view === 'library' ? <FeatureLibraryPage /> : null}
 
           {route.view === 'login' ? <AuthPage /> : null}
           {needsAuth ? <AuthPage /> : null}

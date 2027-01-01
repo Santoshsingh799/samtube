@@ -24,10 +24,10 @@ const DURATION_PRESETS = [
 ];
 
 const MODES = [
-  { id: 'strict', label: 'Strict', desc: 'Sirf exact selected topics — kuch bhi extra nahi.' },
+  { id: 'strict', label: 'Strict', desc: 'Only the exact selected topics — nothing extra.' },
   { id: 'balanced', label: 'Balanced', desc: 'Selected + closely related. Recommended default.' },
-  { id: 'discovery', label: 'Discovery', desc: 'Selected topics ke saath exploratory content bhi.' },
-  { id: 'custom', label: 'Custom', desc: 'Tumhara apna relevance threshold.' }
+  { id: 'discovery', label: 'Discovery', desc: 'Selected topics plus exploratory content.' },
+  { id: 'custom', label: 'Custom', desc: 'Your own relevance threshold.' }
 ];
 
 function ChipInput({ value, onChange, placeholder, id }) {
@@ -97,6 +97,8 @@ export default function SectionBuilder({ id }) {
   const [blockedChannels, setBlockedChannels] = useState([]);
 
   const [categories, setCategories] = useState(null);
+  const [categoriesError, setCategoriesError] = useState('');
+  const [filtersAttempt, setFiltersAttempt] = useState(0);
   const [openCategory, setOpenCategory] = useState(null);
   const [topicSearch, setTopicSearch] = useState('');
 
@@ -106,15 +108,21 @@ export default function SectionBuilder({ id }) {
 
   useEffect(() => {
     let active = true;
+    setCategoriesError('');
     api.filters().then(data => {
       if (!active) return;
       setCategories(data.categories || []);
-      setOpenCategory(data.categories?.[0]?.id || null);
+      setOpenCategory(current => current || data.categories?.[0]?.id || null);
     }).catch(err => {
-      if (active) setError(err.message);
+      if (!active) return;
+      setCategoriesError(
+        err.status === 503 || err.status === 500
+          ? `Filter topics could not load: ${err.message}`
+          : err.message
+      );
     });
     return () => { active = false; };
-  }, []);
+  }, [filtersAttempt]);
 
   useEffect(() => {
     if (!isEdit) return;
@@ -181,7 +189,7 @@ export default function SectionBuilder({ id }) {
       // temporarily saving is NOT allowed — instead we search with the include terms.
       const query = [...includeKeywords, ...includeTopics].slice(0, 4).join(' ');
       if (!query) {
-        setPreviewError('Topics ya keywords add karo, phir preview dikhega.');
+        setPreviewError('Add topics or keywords first, then the preview will appear.');
         setPreviewStatus('error');
         return;
       }
@@ -219,7 +227,7 @@ export default function SectionBuilder({ id }) {
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      setError('Section ka naam zaroori hai (1-80 characters).');
+      setError('Section name is required (1-80 characters).');
       return;
     }
     setSaving(true);
@@ -227,7 +235,7 @@ export default function SectionBuilder({ id }) {
     try {
       const payload = buildPayload();
       const data = isEdit ? await api.sections.update(id, payload) : await api.sections.create(payload);
-      notify(isEdit ? 'Section update ho gaya.' : 'Section ban gaya — ab feed kholo!', 'success');
+      notify(isEdit ? 'Section updated.' : 'Section created — open the feed!', 'success');
       navigate(`/sections/${data.section.id}`);
     } catch (err) {
       setError(err.message);
@@ -240,7 +248,7 @@ export default function SectionBuilder({ id }) {
   if (status === 'loading') {
     return (
       <div className="page">
-        <p className="page-sub">Section load ho raha hai…</p>
+        <p className="page-sub">Loading section...</p>
       </div>
     );
   }
@@ -255,7 +263,7 @@ export default function SectionBuilder({ id }) {
         <div>
           <p className="eyebrow">{isEdit ? 'Edit Section' : 'Create Section'}</p>
           <h1>{isEdit ? 'Edit your section' : 'Build a permanent section'}</h1>
-          <p className="page-sub">Filters ek baar set karo — section hamesha wahi feed dikhayega. Har section apne config se independent hai.</p>
+          <p className="page-sub">Set filters once — the section will always show the same feed. Each section has its own independent config.</p>
         </div>
       </section>
 
@@ -272,7 +280,7 @@ export default function SectionBuilder({ id }) {
             </label>
             <label className="field">
               <span>Description <small>(optional)</small></span>
-              <textarea value={description} onChange={event => setDescription(event.target.value)} placeholder="Kya milega is section me…" maxLength={300} rows={2} />
+              <textarea value={description} onChange={event => setDescription(event.target.value)} placeholder="What will be in this section..." maxLength={300} rows={2} />
             </label>
             <div className="field">
               <span>Icon / emoji</span>
@@ -304,10 +312,24 @@ export default function SectionBuilder({ id }) {
                 ))}
               </div>
             ) : (
-              <p className="builder-hint">Neeche se topics chuno. Kuch nahi chunoge to section "sab kuch" mode me chalega (discovery).</p>
+              <p className="builder-hint">Pick topics below. If you pick none, the section runs in open mode (discovery).</p>
             )}
 
-            {!categories ? <p className="builder-hint">Topic registry load ho rahi hai…</p> : null}
+            {categoriesError ? (
+              <div className="auth-error builder-filters-error" role="alert">
+                <strong>Filter topics could not load.</strong>
+                <p>{categoriesError}</p>
+                <ul>
+                  <li>Does the `samtube` database exist in pgAdmin?</li>
+                  <li>Is the DATABASE_URL password in `.env` correct?</li>
+                  <li>Did you run `node server/migrate.js`? Then restart the server.</li>
+                </ul>
+                <button type="button" className="btn btn-primary small" onClick={() => setFiltersAttempt(value => value + 1)}>
+                  Try again
+                </button>
+              </div>
+            ) : null}
+            {!categories && !categoriesError ? <p className="builder-hint">Loading topic registry...</p> : null}
             <div className="topic-accordion">
               {filteredCategories.map(category => {
                 const selected = category.options.filter(option => includeTopics.includes(option.label)).length;
@@ -339,7 +361,7 @@ export default function SectionBuilder({ id }) {
                             </button>
                           );
                         })}
-                        {!(category.options || []).length ? <p className="builder-hint">Is category me matching topic nahi.</p> : null}
+                        {!(category.options || []).length ? <p className="builder-hint">No matching topic in this category.</p> : null}
                       </div>
                     ) : null}
                   </div>
@@ -351,7 +373,7 @@ export default function SectionBuilder({ id }) {
           <div className="builder-card">
             <h2><span className="builder-step">3</span> Custom keywords</h2>
             <label className="field">
-              <span>Include keywords <small>(comma ya Enter se add karo)</small></span>
+              <span>Include keywords <small>(comma or Enter to add)</small></span>
               <ChipInput value={includeKeywords} onChange={setIncludeKeywords} placeholder="e.g. agile, mit opencourseware" id="include-keywords" />
             </label>
             <label className="field">
@@ -364,7 +386,7 @@ export default function SectionBuilder({ id }) {
             </label>
             <label className="field">
               <span>Blocked channels</span>
-              <ChipInput value={blockedChannels} onChange={setBlockedChannels} placeholder="Channel naam jise kabhi nahi dikhana" id="blocked-channels" />
+              <ChipInput value={blockedChannels} onChange={setBlockedChannels} placeholder="Channel name to never show" id="blocked-channels" />
             </label>
           </div>
 
@@ -374,7 +396,7 @@ export default function SectionBuilder({ id }) {
               <div className="field">
                 <span>Language</span>
                 <div className="seg seg-full" role="group" aria-label="Language">
-                  {[{ v: 'all', l: 'All' }, { v: 'hi', l: 'हिंदी' }, { v: 'en', l: 'English' }].map(option => (
+                  {[{ v: 'all', l: 'All' }, { v: 'hi', l: 'Hindi' }, { v: 'en', l: 'English' }].map(option => (
                     <button key={option.v} type="button" className={language === option.v ? 'on' : ''} onClick={() => setLanguage(option.v)} aria-pressed={language === option.v}>{option.l}</button>
                   ))}
                 </div>
@@ -398,7 +420,7 @@ export default function SectionBuilder({ id }) {
               </div>
             </div>
             <div className="field">
-              <span>Difficulty <small>(stored abhi — YouTube difficulty metadata nahi deta; AI classification phase me activate hoga)</small></span>
+              <span>Difficulty <small>(stored for now — YouTube does not provide difficulty metadata; it will activate in the AI classification phase)</small></span>
               <select value={difficulty} onChange={event => setDifficulty(event.target.value)} aria-label="Difficulty">
                 <option value="any">Any</option>
                 <option value="beginner">Beginner</option>
@@ -421,7 +443,7 @@ export default function SectionBuilder({ id }) {
             <label className="field">
               <span>Relevance threshold <strong>{relevanceThreshold}</strong></span>
               <input type="range" min={0} max={100} step={5} value={relevanceThreshold} onChange={event => setRelevanceThreshold(Number(event.target.value))} aria-label="Relevance threshold" />
-              <small className="builder-hint">Discovery mode isse 30 points neeche tak jaata hai. Strict mode ratio se kaam karta hai.</small>
+              <small className="builder-hint">Discovery mode goes 30 points lower. Strict mode uses a ratio.</small>
             </label>
           </div>
         </div>
@@ -430,13 +452,13 @@ export default function SectionBuilder({ id }) {
         <div className="builder-col builder-side">
           <div className="builder-card preview-card">
             <h2><Eye size={16} /> Preview</h2>
-            <p className="builder-hint">Yeh preview include terms pe based quick search hai — asli filter rules save karne ke baad feed me apply honge.</p>
+            <p className="builder-hint">This is a quick search preview based on include terms — the real filter rules apply in the feed after saving.</p>
             <button type="button" className="btn btn-ghost small" onClick={runPreview} disabled={previewStatus === 'loading'}>
               {previewStatus === 'loading' ? <Loader2 size={15} className="spin" /> : <Search size={15} />}
               {previewStatus === 'loading' ? 'Searching…' : 'Preview matching videos'}
             </button>
             {previewStatus === 'error' ? <p className="auth-error">{previewError}</p> : null}
-            {previewStatus === 'ready' && !previewVideos.length ? <p className="builder-hint">Kuch nahi mila — topics/keywords badal ke dekho.</p> : null}
+            {previewStatus === 'ready' && !previewVideos.length ? <p className="builder-hint">No results — try changing topics or keywords.</p> : null}
             <div className="preview-grid">
               {previewVideos.map(video => (
                 <figure key={video.id} className="preview-item">
@@ -452,11 +474,11 @@ export default function SectionBuilder({ id }) {
             <ul className="summary-list">
               <li><span>Name</span><strong>{icon} {name.trim() || '—'}</strong></li>
               <li><span>Mode</span><strong>{MODES.find(item => item.id === mode)?.label}</strong></li>
-              <li><span>Language</span><strong>{language === 'all' ? 'Hindi + English' : language === 'hi' ? 'हिंदी only' : 'English only'}</strong></li>
+              <li><span>Language</span><strong>{language === 'all' ? 'Hindi + English' : language === 'hi' ? 'Hindi only' : 'English only'}</strong></li>
               <li><span>Topics</span><strong>{includeTopics.length || '—'}</strong></li>
               <li><span>Keywords</span><strong>{includeKeywords.length ? includeKeywords.join(', ') : '—'}</strong></li>
               <li><span>Excluded</span><strong>{[...excludeKeywords, ...excludeTopics].join(', ') || '—'}</strong></li>
-              <li><span>Selection</span><strong>{selectedCount ? `${selectedCount} include terms` : 'Open (sab allowed)'}</strong></li>
+              <li><span>Selection</span><strong>{selectedCount ? `${selectedCount} include terms` : 'Open (all allowed)'}</strong></li>
             </ul>
           </div>
 

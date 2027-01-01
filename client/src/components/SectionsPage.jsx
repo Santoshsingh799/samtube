@@ -17,10 +17,13 @@ import {
   Trash2,
   Upload,
   RefreshCw,
-  ChevronRight
+  ChevronRight,
+  Share2,
+  X
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { navigate } from '../lib/router';
+import { createSectionShareCode, parseSectionShareCode } from '../lib/sectionCode';
 import { useToast } from './Toast';
 import EmptyState from './EmptyState';
 
@@ -35,6 +38,8 @@ export default function SectionsPage() {
   const [view, setView] = useState('grid');
   const [dragId, setDragId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [shareCode, setShareCode] = useState('');
+  const [importCode, setImportCode] = useState('');
   const fileInputRef = useRef(null);
   const notify = useToast();
 
@@ -113,6 +118,37 @@ export default function SectionsPage() {
     }
   }
 
+  async function importShareCode(event) {
+    event.preventDefault();
+    try {
+      const payload = parseSectionShareCode(importCode);
+      const data = await api.sections.import(payload);
+      setSections(current => [...current, data.section]);
+      setImportCode('');
+      notify(`"${data.section.name}" share code se import ho gaya.`, 'success');
+    } catch (err) {
+      notify(err.message || 'Share code import nahi ho saka.', 'error');
+    }
+  }
+
+  function openShareCode(section) {
+    try {
+      setShareCode(createSectionShareCode(section));
+    } catch (err) {
+      notify(err.message || 'Section code nahi ban saka.', 'error');
+    }
+  }
+
+  async function copyShareCode() {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable.');
+      await navigator.clipboard.writeText(shareCode);
+      notify('Share code copied.', 'success');
+    } catch {
+      notify('Code select karke manually copy karein.', 'info');
+    }
+  }
+
   function exportSection(section) {
     const link = document.createElement('a');
     link.href = api.sections.exportUrl(section.id);
@@ -161,6 +197,41 @@ export default function SectionsPage() {
         </div>
       </section>
 
+      <section className="section-code-tools">
+        <form className="section-code-import" onSubmit={importShareCode}>
+          <label htmlFor="section-share-code">Import share code</label>
+          <div>
+            <input
+              id="section-share-code"
+              value={importCode}
+              onChange={event => setImportCode(event.target.value)}
+              placeholder="Paste an ST1:... code"
+              maxLength={16000}
+              autoComplete="off"
+            />
+            <button className="btn btn-ghost small" type="submit" disabled={!importCode.trim()}>
+              <Share2 size={15} /> Import code
+            </button>
+          </div>
+        </form>
+        {shareCode ? (
+          <div className="section-code-share">
+            <label htmlFor="section-share-output">Share this section</label>
+            <textarea
+              id="section-share-output"
+              value={shareCode}
+              readOnly
+              onFocus={event => event.target.select()}
+              rows="3"
+            />
+            <div className="inline-actions">
+              <button className="btn btn-primary small" onClick={copyShareCode}><Share2 size={15} /> Copy code</button>
+              <button className="icon-btn" onClick={() => setShareCode('')} aria-label="Close share code"><X size={16} /></button>
+            </div>
+          </div>
+        ) : null}
+      </section>
+
       <div className="sections-toolbar">
         <label className="search-inline">
           <Search size={16} />
@@ -179,7 +250,7 @@ export default function SectionsPage() {
       {status === 'error' ? (
         <div className="error-panel">
           <div>
-            <strong>Sections load nahi ho paye</strong>
+            <strong>Sections could not load</strong>
             <p>{error}</p>
             <button className="btn btn-primary" onClick={load}>Try again</button>
           </div>
@@ -189,15 +260,15 @@ export default function SectionsPage() {
       {status === 'ready' && !sections.length ? (
         <EmptyState
           icon={<BookOpenCheck size={30} />}
-          title="Abhi koi section nahi hai"
-          message="Pehla permanent section banao — jaise 'Trading Academy', 'B.Tech CSE Semester 6' ya 'Mahabharat'. Filters ek baar set karo, hamesha khulege."
+          title="No sections yet"
+          message="Create your first permanent section — for example 'Trading Academy', 'B.Tech CSE Semester 6', or 'Mahabharat'. Set filters once and it will always open."
           actionLabel="Create your first section"
           onAction={() => navigate('/sections/new')}
         />
       ) : null}
 
       {status === 'ready' && sections.length > 0 && visible.length === 0 ? (
-        <EmptyState icon={<Search size={28} />} title="Match nahi mili" message="Search badal ke dekho ya hidden sections toggle karke dekho." />
+        <EmptyState icon={<Search size={28} />} title="No matches" message="Try a different search or toggle hidden sections." />
       ) : null}
 
       <div className={view === 'grid' ? 'sections-grid' : 'sections-list'}>
@@ -224,7 +295,7 @@ export default function SectionsPage() {
                 {section.description ? <p>{section.description}</p> : null}
                 <div className="section-chips">
                   <span className="mini-chip mode">{MODE_LABEL[section.mode] || section.mode}</span>
-                  <span className="mini-chip">{section.language === 'all' ? 'हिं+EN' : section.language === 'hi' ? 'हिंदी' : 'English'}</span>
+                  <span className="mini-chip">{section.language === 'all' ? 'HI+EN' : section.language === 'hi' ? 'Hindi' : 'English'}</span>
                   {section.includeTopics.length ? <span className="mini-chip">{section.includeTopics.length} topics</span> : null}
                   {section.excludeKeywords.length ? <span className="mini-chip dim">{section.excludeKeywords.length} excluded</span> : null}
                 </div>
@@ -250,6 +321,9 @@ export default function SectionsPage() {
               </button>
               <button className="icon-btn small" title="Export JSON" onClick={() => exportSection(section)}>
                 <Download size={16} />
+              </button>
+              <button className="icon-btn small" title="Create share code" onClick={() => openShareCode(section)}>
+                <Share2 size={16} />
               </button>
               {confirmDeleteId === section.id ? (
                 <button className="icon-btn small danger confirm" title="Confirm delete" onClick={() => remove(section)}>

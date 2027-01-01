@@ -4,12 +4,6 @@ export function initials(name = '') {
   return (parts[0][0] + (parts[1]?.[0] || '')).toUpperCase();
 }
 
-export function formatNumber(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return '';
-  return new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(number);
-}
-
 export function timeAgo(timestamp) {
   if (!timestamp) return '';
   const seconds = Math.max(1, Math.round((Date.now() - timestamp) / 1000));
@@ -55,4 +49,30 @@ export function safeDescription(text = '') {
   return String(text)
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+export function formatTimestamp(value) {
+  const seconds = Math.max(0, Math.floor(Number(value) || 0));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainder = seconds % 60;
+  return hours
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`
+    : `${minutes}:${String(remainder).padStart(2, '0')}`;
+}
+
+export function parseTimestamp(value) {
+  const text = String(value ?? '').trim();
+  if (/^\d+(?:\.\d+)?$/.test(text)) {
+    const seconds = Number(text);
+    return Number.isFinite(seconds) && seconds >= 0 && seconds <= 86400 ? Math.floor(seconds) : null;
+  }
+  const parts = text.split(':');
+  if ((parts.length !== 2 && parts.length !== 3) || parts.some(part => !/^\d{1,2}$/.test(part))) return null;
+  const numbers = parts.map(Number);
+  if (numbers.slice(1).some(part => part > 59)) return null;
+  const seconds = parts.length === 2
+    ? numbers[0] * 60 + numbers[1]
+    : numbers[0] * 3600 + numbers[1] * 60 + numbers[2];
+  return seconds <= 86400 ? seconds : null;
 }

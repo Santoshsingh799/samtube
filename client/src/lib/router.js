@@ -2,11 +2,18 @@ import { useEffect, useState } from 'react';
 
 function parseHash(hash) {
   const raw = String(hash || '').replace(/^#/, '');
-  const path = raw.split('?')[0] || '/';
+  const [pathPart, queryString = ''] = raw.split('?');
+  const path = pathPart || '/';
+  const query = new URLSearchParams(queryString);
   const parts = path.split('/').filter(Boolean);
 
   if (!parts.length) return { view: 'home' };
-  if (parts[0] === 'watch' && parts[1]) return { view: 'watch', id: parts[1] };
+  if (parts[0] === 'watch' && parts[1]) {
+    const startAt = Number(query.get('t'));
+    return { view: 'watch', id: parts[1], startAt: Number.isFinite(startAt) && startAt >= 0 && startAt <= 86400 ? Math.floor(startAt) : 0 };
+  }
+  if (parts[0] === 'today') return { view: 'today' };
+  if (parts[0] === 'library') return { view: 'library' };
   if (parts[0] === 'history') return { view: 'history' };
   if (parts[0] === 'liked') return { view: 'liked' };
   if (parts[0] === 'playlists') return { view: 'playlists' };

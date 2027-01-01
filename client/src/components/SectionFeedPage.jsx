@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ChevronDown,
@@ -19,6 +19,7 @@ import VideoCard from './VideoCard';
 import { SkeletonGrid } from './Skeleton';
 import EmptyState from './EmptyState';
 import { rememberVideos } from '../lib/videoCache';
+import { blockChannel, isVideoHidden, useBlockedChannels, useHideSeen, useSeenVideos } from '../lib/store';
 
 const MODE_LABEL = { strict: 'Strict', balanced: 'Balanced', discovery: 'Discovery', custom: 'Custom' };
 
@@ -39,6 +40,13 @@ export default function SectionFeedPage({ id }) {
   const [explainLoading, setExplainLoading] = useState(false);
   const sentinelRef = useRef(null);
   const notify = useToast();
+  const blockedChannels = useBlockedChannels();
+  const hideSeen = useHideSeen();
+  const seenVideos = useSeenVideos();
+  const displayVideos = useMemo(
+    () => videos.filter(video => !isVideoHidden(video, { blockedChannels, hideSeen, seenVideos })),
+    [videos, blockedChannels, hideSeen, seenVideos]
+  );
 
   useEffect(() => {
     let active = true;
@@ -71,7 +79,7 @@ export default function SectionFeedPage({ id }) {
         setVideos(data.videos || []);
         setNextToken(data.nextPageToken || null);
         setStatus('ready');
-        if (data.needsSetup) notify('Is section me topics/keywords add karo — pehle filters set karo.', 'info');
+        if (data.needsSetup) notify('Add topics or keywords in this section — set filters first.', 'info');
       })
       .catch(err => {
         if (err.name === 'AbortError') return;
@@ -94,7 +102,7 @@ export default function SectionFeedPage({ id }) {
       });
       setNextToken(data.nextPageToken || null);
     } catch (err) {
-      notify(err.message || 'Aur videos load nahi ho paye.', 'error');
+      notify(err.message || 'Could not load more videos.', 'error');
     } finally {
       setLoadingMore(false);
     }
@@ -134,6 +142,11 @@ export default function SectionFeedPage({ id }) {
     setAppliedQuery(query.trim());
   }
 
+  function handleBlockChannel(video) {
+    if (!blockChannel(video)) return;
+    notify(`${video.channel || 'Channel'} hidden from discovery feeds.`, 'success');
+  }
+
   const feedTitle = section ? `${section.icon} ${section.name}` : 'Section feed';
 
   return (
@@ -146,7 +159,7 @@ export default function SectionFeedPage({ id }) {
           <h1>{feedTitle}</h1>
           <div className="section-feed-badges">
             {section ? <span className="mini-chip mode">{MODE_LABEL[section.mode] || section.mode}</span> : null}
-            {section ? <span className="mini-chip">{section.language === 'all' ? 'हिंदी + EN' : section.language === 'hi' ? 'हिंदी' : 'English'}</span> : null}
+            {section ? <span className="mini-chip">{section.language === 'all' ? 'Hindi + EN' : section.language === 'hi' ? 'Hindi' : 'English'}</span> : null}
             {section?.pinned ? <span className="mini-chip pin"><Pin size={11} /> pinned</span> : null}
             {section ? <span className="mini-chip dim">{(section.includeTopics?.length || 0) + (section.includeKeywords?.length || 0)} include · {(section.excludeTopics?.length || 0) + (section.excludeKeywords?.length || 0)} exclude</span> : null}
           </div>
@@ -216,33 +229,35 @@ export default function SectionFeedPage({ id }) {
       {status === 'error' ? (
         <div className="error-panel">
           <div>
-            <strong>Feed load nahi ho paya</strong>
+            <strong>Feed could not load</strong>
             <p>{error}</p>
             <button className="btn btn-primary" onClick={() => setAttempt(value => value + 1)}>Try again</button>
           </div>
         </div>
       ) : null}
 
-      {status === 'ready' && !videos.length ? (
+      {status === 'ready' && !displayVideos.length ? (
         <EmptyState
           icon={<SearchX size={30} />}
-          title="Is section ke filters match nahi kiye"
+          title={videos.length ? 'Videos are hidden by your feed controls' : 'No videos match these filters'}
           message={
-            appliedQuery
-              ? `No matches for "${appliedQuery}" inside this section. Search clear karke dekho ya Section edit karke filters thode relax karo.`
-              : 'Strict rules ne sab candidates reject kar diye. Add topics/keywords, ya mode ko Discovery karke dekho — ya Section edit karo.'
+            videos.length
+              ? 'Blocked channels and seen-video hiding are managed in My Library.'
+              : appliedQuery
+              ? `No matches for "${appliedQuery}" inside this section. Clear the search or relax the filters in Edit section.`
+              : 'Strict rules rejected all candidates. Add topics or keywords, or try Discovery mode — or edit the section.'
           }
-          actionLabel="Edit section filters"
-          onAction={() => navigate(`/sections/${id}/edit`)}
+          actionLabel={videos.length ? (nextToken ? 'Load more' : 'Open My Library') : 'Edit section filters'}
+          onAction={() => videos.length ? (nextToken ? loadMore() : navigate('/library')) : navigate(`/sections/${id}/edit`)}
         />
       ) : null}
 
-      {status === 'ready' && videos.length ? (
+      {status === 'ready' && displayVideos.length ? (
         <>
           <div className="video-grid section-feed-grid">
-            {videos.map(video => (
+            {displayVideos.map(video => (
               <div key={video.id} className="feed-cell">
-                <VideoCard video={video} />
+                <VideoCard video={video} onBlockChannel={handleBlockChannel} />
                 <button className="why-btn" onClick={() => toggleExplain(video)} aria-expanded={explainFor === video.id} title="Why am I seeing this?">
                   <HelpCircle size={14} /> Why?
                 </button>

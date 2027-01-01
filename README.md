@@ -17,6 +17,10 @@ Koi login nahi, koi database nahi: tumhara data browser ke `localStorage` me reh
 - **Custom Sections (permanent)** — Login/Signup (email+password, httpOnly cookie session) → apna filter permanently database me save karo. 9 categories / 200+ topics + keywords, Strict / Balanced / Discovery / Custom modes, drag-and-drop reorder, pin/hide/favorite, duplicate, export/import JSON, independent feeds per section, "Why am I seeing this?" per video.
 - **Watch page** — embedded player, related videos, captions preference, description.
 - **Likes, watch history, playlists** — sab locally saved, instant.
+- **Learning library** — timestamp notes and clip ranges, blocked channels, optional hide-seen feed controls, and pinned searches.
+- **Today dashboard** — study timer (15 / 25 / 50 min or custom), daily 20 XP goal, streaks, badges, and quick access to pinned searches.
+- **Watch tools** — customizable ambient glow with color, intensity, blur, spread, saturation, brightness, animation, vignette, and full-screen controls; similar-song search shortcuts; and browser screen recording to WebM (browser permission required).
+- **Shareable sections** — copy an `ST1:` code from My Sections and import it into another signed-in SamTube account; JSON export/import remains available.
 - **Infinite scroll + caching** — server 10 min tak responses cache karta hai (quota friendly).
 - **Responsive UI** — desktop sidebar, mobile drawer, skeleton loaders, toasts, empty/error states.
 - **Production ready** — `npm run build` ke baad Express hi client serve karta hai.
@@ -32,6 +36,16 @@ npm run dev       # API :5000 + Vite :5173
 Open **http://localhost:5173**
 
 > Node.js 20+ chahiye.
+
+## Deploy a public website
+
+SamTube's frontend, API, and PostgreSQL database can be deployed together on Render:
+
+1. Open the [Render Blueprint deploy link](https://render.com/deploy?repo=https://github.com/Santoshsingh799/samtube) and sign in to Render.
+2. Connect the public `Santoshsingh799/samtube` GitHub repository and deploy the Blueprint.
+3. Wait for the first build to finish, then open the `.onrender.com` URL shown in the Render dashboard. The Blueprint builds the mobile-responsive website, starts the API, and creates the database.
+
+The app works without a YouTube API key in key-free public mode. Render's free web service may take a little time to wake after inactivity. A public URL does not guarantee a Google listing; Google decides when and whether to index it. Submit the final Render URL in [Google Search Console](https://search.google.com/search-console) to request indexing.
 
 ### PostgreSQL + Custom Sections (optional but recommended)
 
@@ -136,3 +150,5 @@ samtube/
 - Embedded player sirf wahi videos chalata hai jinke owner ne embedding allow ki ho.
 - Captions tabhi dikhte hain jab video me requested language ki caption track ho.
 - History/likes/playlists browser-specific hain — doosre browser ya incognito me nahi dikhenge.
+- Notes, clips, blocked channels, seen-video state, pinned searches, and study progress are also stored in this browser. Screen recording requires a supported browser on HTTPS or localhost; the browser asks which screen/tab to share, and tab audio depends on the browser's sharing option.
+- Ambient settings are saved in this browser and can be changed from the video player. Live frame colors require the supplied Ambilight bridge extension: run `npm ci --engine-strict=false` and `npm run build:chromium` in its folder, load its `dist` folder unpacked in Chrome, and allow access to `youtube-nocookie.com`. Without the bridge, Ambient falls back to thumbnail colors. It never requests screen-sharing permission.

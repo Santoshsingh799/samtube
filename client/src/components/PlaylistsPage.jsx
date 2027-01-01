@@ -15,13 +15,13 @@ export default function PlaylistsPage() {
     const playlist = createPlaylist(name);
     if (!playlist) return;
     setName('');
-    notify(`“${playlist.name}” playlist ban gayi.`, 'success');
+    notify(`Playlist "${playlist.name}" created.`, 'success');
   }
 
   function remove(playlist) {
-    if (!window.confirm(`“${playlist.name}” playlist delete karni hai?`)) return;
+    if (!window.confirm(`Delete playlist "${playlist.name}"?`)) return;
     deletePlaylist(playlist.id);
-    notify('Playlist delete ho gayi.');
+    notify('Playlist deleted.');
   }
 
   return (
@@ -33,7 +33,7 @@ export default function PlaylistsPage() {
           </span>
           <div>
             <h1>Playlists</h1>
-            <p>Apni pasand ke videos ko collections me organize karo.</p>
+            <p>Organize your favorite videos into collections.</p>
           </div>
         </div>
         <span className="result-count">{playlists.length} playlists</span>
@@ -44,7 +44,7 @@ export default function PlaylistsPage() {
         <input
           value={name}
           onChange={event => setName(event.target.value)}
-          placeholder="Nayi playlist ka naam…"
+          placeholder="New playlist name..."
           maxLength={60}
           aria-label="Playlist name"
         />
@@ -98,9 +98,9 @@ export default function PlaylistsPage() {
       ) : (
         <EmptyState
           icon={<ListVideo size={30} />}
-          title="Koi playlist nahi hai"
-          message="Upar naam likh ke pehli playlist banao, phir kisi bhi video par “Save” dabao."
-          actionLabel="Videos explore karo"
+          title="No playlists yet"
+          message="Type a name above to make your first playlist, then tap Save on any video."
+          actionLabel="Explore videos"
           onAction={() => {
             window.location.hash = '#/';
           }}

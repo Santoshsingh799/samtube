@@ -1,7 +1,7 @@
-import { Play, X } from 'lucide-react';
+import { Ban, Play, X } from 'lucide-react';
 import { handleThumbError, initials, metaLine } from '../lib/format';
 
-export default function VideoCard({ video, onRemove, onOpen, compact = false, badge }) {
+export default function VideoCard({ video, onRemove, onOpen, onBlockChannel, compact = false, badge }) {
   const meta = metaLine(video);
 
   if (compact) {
@@ -30,6 +30,11 @@ export default function VideoCard({ video, onRemove, onOpen, compact = false, ba
             {meta ? <span className="muted">{meta}</span> : null}
           </span>
         </a>
+        {onBlockChannel ? (
+          <button className="icon-btn tiny video-block compact-block" onClick={() => onBlockChannel(video)} aria-label={`Block ${video.channel}`}>
+            <Ban size={14} />
+          </button>
+        ) : null}
         {onRemove ? (
           <button className="icon-btn tiny" onClick={() => onRemove(video)} aria-label={`Remove ${video.title}`}>
             <X size={15} />
@@ -66,6 +71,11 @@ export default function VideoCard({ video, onRemove, onOpen, compact = false, ba
           </span>
         </span>
       </a>
+      {onBlockChannel ? (
+        <button className="icon-btn tiny video-block" onClick={() => onBlockChannel(video)} aria-label={`Block ${video.channel}`} title="Hide this channel">
+          <Ban size={15} />
+        </button>
+      ) : null}
       {onRemove ? (
         <button className="card-remove" onClick={() => onRemove(video)} aria-label={`Remove ${video.title}`}>
           <X size={16} />

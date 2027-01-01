@@ -24,7 +24,7 @@ export default function AuthPage() {
       setUser(payload.user);
       navigate('/sections');
     } catch (err) {
-      setError(err.message || 'Kuch galat hua — phir se try karo.');
+      setError(err.message || 'Something went wrong. Please try again.');
     } finally {
       setBusy(false);
     }

@@ -24,7 +24,7 @@ function authLimiter(req, res, next) {
   attempts.set(ip, entry);
   if (attempts.size > 5000) attempts.clear();
   if (entry.count > MAX_ATTEMPTS) {
-    return res.status(429).json({ error: 'Too many attempts — thodi der baad try karo.', code: 'AUTH_RATE_LIMITED' });
+    return res.status(429).json({ error: 'Too many attempts. Try again later.', code: 'AUTH_RATE_LIMITED' });
   }
   next();
 }
@@ -38,8 +38,8 @@ function setSessionCookie(res, token) {
 }
 
 function clearSessionCookie(res) {
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `${auth.SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
+  const secure = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+  res.setHeader('Set-Cookie', `${auth.SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=${secure ? 'None' : 'Lax'}; Max-Age=0${secure ? '; Secure' : ''}`);
 }
 
 router.post('/signup', authLimiter, async (req, res, next) => {
@@ -56,7 +56,7 @@ router.post('/signup', authLimiter, async (req, res, next) => {
     }
     const existing = await db.query('SELECT id FROM users WHERE email = $1', [email]);
     if (existing.rows[0]) {
-      return res.status(409).json({ error: 'Is email ka account pehle se hai. Login karo.', code: 'EMAIL_TAKEN' });
+      return res.status(409).json({ error: 'An account with this email already exists. Please log in.', code: 'EMAIL_TAKEN' });
     }
     const { rows } = await db.query(
       'INSERT INTO users (email, password_hash, display_name) VALUES ($1, $2, $3) RETURNING id, email, display_name, role',

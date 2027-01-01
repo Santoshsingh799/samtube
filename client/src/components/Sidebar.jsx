@@ -1,4 +1,4 @@
-import { BookOpen, Clock3, Compass, Flame, Heart, Home, Info, ListVideo, LogIn, LogOut, Layers, Sparkles, TrendingUp, Plus, Settings2 } from 'lucide-react';
+import { BookOpen, Bookmark, CalendarDays, Clock3, Compass, Flame, Heart, Home, Info, ListVideo, LogIn, LogOut, Layers, Sparkles, TrendingUp, Plus, Settings2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useHistory, useLikes, usePlaylists } from '../lib/store';
 import { api } from '../lib/api';
@@ -52,6 +52,8 @@ export default function Sidebar({
     { key: 'audiobook', label: 'Audiobooks', icon: BookOpen, href: '#/', action: onAudiobook },
     { key: 'trading', label: 'Trading', icon: TrendingUp, href: '#/', action: onTrading },
     { key: 'explore', label: 'Explore', icon: Compass, action: onExplore },
+    { key: 'today', label: 'Today', icon: CalendarDays, href: '#/today' },
+    { key: 'library', label: 'My Library', icon: Bookmark, href: '#/library' },
     { key: 'history', label: 'History', icon: Clock3, href: '#/history', count: history.length },
     { key: 'liked', label: 'Liked videos', icon: Heart, href: '#/liked', count: liked.length },
     { key: 'playlists', label: 'Playlists', icon: ListVideo, href: '#/playlists', count: playlists.length }
@@ -140,7 +142,7 @@ export default function Sidebar({
         <div className="seg" role="group" aria-label="Video language">
           {[
             { value: 'all', label: 'All' },
-            { value: 'hi', label: 'हिंदी' },
+            { value: 'hi', label: 'Hindi' },
             { value: 'en', label: 'EN' }
           ].map(option => (
             <button
@@ -193,7 +195,7 @@ export default function Sidebar({
         )}
         <div className="sidebar-cta static">
           <Sparkles size={14} />
-          <span>History, likes &amp; playlists saved locally</span>
+          <span>Library &amp; study progress saved locally</span>
         </div>
         <span className="legal">Playback by YouTube</span>
       </div>

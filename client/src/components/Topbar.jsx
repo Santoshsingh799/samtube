@@ -127,7 +127,7 @@ export default function Topbar({
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder={topic === 'bhagwan' ? 'Mahabharat, Ramayan, Geeta खोजें…' : topic === 'audiobook' ? 'Audiobook खोजें — human voice only…' : topic === 'trading' ? 'Trading खोजें — share market, analysis, options…' : language === 'hi' ? 'वीडियो खोजें…' : 'Search videos…'}
+          placeholder={topic === 'bhagwan' ? 'Mahabharat, Ramayan, Geeta search...' : topic === 'audiobook' ? 'Audiobook search — human voice only...' : topic === 'trading' ? 'Trading search — share market, analysis, options...' : language === 'hi' ? 'Search videos...' : 'Search videos...'}
           aria-label="Search videos"
           autoComplete="off"
         />
@@ -163,7 +163,7 @@ export default function Topbar({
           <span className="language-label">Language</span>
           <select value={language} onChange={event => onLanguageChange(event.target.value)} aria-label="Language">
             <option value="all">All</option>
-            <option value="hi">हिंदी</option>
+            <option value="hi">Hindi</option>
             <option value="en">English</option>
           </select>
         </label>

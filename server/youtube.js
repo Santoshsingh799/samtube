@@ -354,6 +354,36 @@ function apiKey() {
   return key;
 }
 
+/* Circuit breaker: when the official API keeps failing (daily quota exhausted,
+   invalid key), skip it for a while and serve from the public provider instead —
+   otherwise every request pays a failed googleapis round-trip first. */
+let consecutiveOfficialFailures = 0;
+let officialCooldownUntil = 0;
+const OFFICIAL_COOLDOWN_MS = 15 * 60 * 1000;
+
+function officialInCooldown() {
+  return Date.now() < officialCooldownUntil;
+}
+
+function officialCooldownRemainingMs() {
+  return Math.max(0, officialCooldownUntil - Date.now());
+}
+
+function noteOfficialSuccess() {
+  consecutiveOfficialFailures = 0;
+}
+
+function noteOfficialFailure(error) {
+  const message = String(error?.message || '');
+  const isQuota = /quota/i.test(message);
+  consecutiveOfficialFailures += 1;
+  // Quota errors are definitive — cool down immediately; otherwise 3 strikes.
+  if (isQuota || consecutiveOfficialFailures >= 3) {
+    officialCooldownUntil = Date.now() + OFFICIAL_COOLDOWN_MS;
+    console.warn(`[youtube] official API cooling down for ${Math.round(OFFICIAL_COOLDOWN_MS / 60000)} min (${isQuota ? 'quota exhausted' : 'repeated failures'})`);
+  }
+}
+
 function hasApiKey() {
   return Boolean(apiKey());
 }
@@ -387,27 +417,28 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEVANAGARI = /[\u0900-\u097F]/;
 
-// Hard cutoff: user asked ONLY for videos before 2023 (pre-2023 / Hackertube-style old feed).
-const BEFORE_2023_TS = Date.UTC(2023, 0, 1);
-const BEFORE_2023_DAYS = Math.max(0, Math.floor((Date.now() - BEFORE_2023_TS) / DAY_MS));
-
-// Audiobooks exception: 2026 tak (aaj tak ki sari books) — allow everything up to 2026-12-31.
+// All videos up to today (up to 2026-12-31). Year filter lets the user pick a specific year.
 const BEFORE_2027_TS = Date.UTC(2027, 0, 1);
 const BEFORE_2027_DAYS = Math.max(0, Math.floor((Date.now() - BEFORE_2027_TS) / DAY_MS));
-
-function isBefore2023(video) {
-  const ts = video.publishedAt ? Date.parse(video.publishedAt) : NaN;
-  if (Number.isFinite(ts)) return ts < BEFORE_2023_TS;
-  if (video.ageDays !== null && video.ageDays !== undefined) return video.ageDays >= BEFORE_2023_DAYS;
-  return false; // unknown date = cannot prove pre-2023, so exclude under strict rule
-}
 
 function isBefore2027(video) {
   const ts = video.publishedAt ? Date.parse(video.publishedAt) : NaN;
   if (Number.isFinite(ts)) return ts < BEFORE_2027_TS;
   if (video.ageDays !== null && video.ageDays !== undefined) return video.ageDays >= BEFORE_2027_DAYS;
-  // Unknown date: allow for audiobooks (aaj tak ki sari) — ranking will deprioritize but not exclude.
+  // Unknown date: allow (all videos up to today) — ranking will deprioritize but not exclude.
   return true;
+}
+
+// "1,234,567 views", "1.2M views", "3.4 crore views", "850k views"
+function parseViewCount(text) {
+  const raw = String(text || '').toLowerCase();
+  const match = raw.match(/([\d]+(?:[.,]\d+)*)\s*(crore|cr|lakh|l|k|m|b|thousand|million|billion)?/i);
+  if (!match) return 0;
+  const num = Number(match[1].replace(/,/g, ''));
+  if (!Number.isFinite(num)) return 0;
+  const unit = (match[2] || '').toLowerCase();
+  const mult = { k: 1e3, thousand: 1e3, l: 1e5, lakh: 1e5, m: 1e6, million: 1e6, cr: 1e7, crore: 1e7, b: 1e9, billion: 1e9 }[unit] || 1;
+  return Math.round(num * mult);
 }
 
 // Strict AI-voice markers (audiobooks + general): TTS, computer/robot/synthetic voice, AI reader/narrator.
@@ -688,12 +719,9 @@ function rankVideos(videos, { language = 'en', category = '', sort = 'smart', to
     list = deduped;
   }
 
-  // HARD RULE: only before-2023 videos ("2023 se pehle wali hi video aye bas").
-  // Audiobook + Trading exception: 2026 tak (aaj tak ki sari) — allow up to 2027-01-01.
-  // Never fall back to post-cutoff — if nothing is old enough, result stays empty.
-  const preCutoff = list.filter(video =>
-    topic === 'audiobook' || topic === 'trading' ? isBefore2027(video) : isBefore2023(video)
-  );
+  // All topics show all videos up to today (up to 2027-01-01).
+  // Use the Year filter to pick a specific year or Before 2023 if needed.
+  const preCutoff = list.filter(video => isBefore2027(video));
   list = preCutoff;
   if (!list.length) return [];
 
@@ -745,6 +773,8 @@ function rankVideos(videos, { language = 'en', category = '', sort = 'smart', to
     scored.sort((a, b) => (b.video.ageDays ?? -1) - (a.video.ageDays ?? -1) || a.index - b.index);
   } else if (sort === 'newest') {
     scored.sort((a, b) => (a.video.ageDays ?? 1e9) - (b.video.ageDays ?? 1e9) || a.index - b.index);
+  } else if (sort === 'popular') {
+    scored.sort((a, b) => parseViewCount(b.video.views) - parseViewCount(a.video.views) || b.score - a.score || a.index - b.index);
   } else {
     scored.sort((a, b) => b.score - a.score || a.index - b.index);
   }
@@ -822,7 +852,7 @@ function normalizeApiSearchItem(item) {
   };
 }
 
-async function searchOfficial({ q, language, pageToken, limit, publishedBefore = '2023-01-01T00:00:00Z' }) {
+async function searchOfficial({ q, language, pageToken, limit, publishedBefore = '2027-01-01T00:00:00Z' }) {
   const key = apiKey();
   const { hl, gl, relevanceLanguage } = locale(language);
   const params = new URLSearchParams({
@@ -836,8 +866,7 @@ async function searchOfficial({ q, language, pageToken, limit, publishedBefore =
     videoEmbeddable: 'true'
   });
   if (relevanceLanguage) params.set('relevanceLanguage', relevanceLanguage);
-  // Official API: ask YouTube itself for pre-2023 only, or 2026 tak for audiobooks
-  // (defense in depth — rankVideos also hard-filters).
+  // All videos up to today (up to 2027-01-01). Year filter is applied on the client.
   params.set('publishedBefore', publishedBefore);
   // Stored tokens carry an "api:" prefix — strip it before sending to Google.
   const rawToken = typeof pageToken === 'string' && pageToken.startsWith('api:') ? pageToken.slice(4) : pageToken;
@@ -1117,17 +1146,19 @@ function buildQuery(q, category) {
   return [search, categoryPart].filter(Boolean).join(' ').trim();
 }
 
-async function fetchSearchPage({ lang, query, pageToken, max, publishedBefore = '2023-01-01T00:00:00Z' }) {
+async function fetchSearchPage({ lang, query, pageToken, max, publishedBefore = '2027-01-01T00:00:00Z' }) {
   const key = `search:${publishedBefore}:${lang}:${max}:${query}:${pageToken}`;
   const { value, cached: fromCache } = await cached(key, TTL.search, async () => {
-    if (hasApiKey()) {
+    if (hasApiKey() && !officialInCooldown()) {
       try {
         const result = await searchOfficial({ q: query, language: lang, pageToken, limit: max, publishedBefore });
         activeMode = 'live';
+        noteOfficialSuccess();
         return result;
       } catch (error) {
         // Quota exhausted or invalid key: fall back instead of breaking the app.
         console.warn('[youtube] official API failed, using public fallback:', error.message);
+        noteOfficialFailure(error);
         activeMode = 'public';
       }
     }
@@ -1137,7 +1168,7 @@ async function fetchSearchPage({ lang, query, pageToken, max, publishedBefore = 
 }
 
 // One lane failing (YouTube hiccup / rate-limit) must not kill the whole feed.
-async function fetchLaneSafe({ lang, query, pageToken, max, publishedBefore = '2023-01-01T00:00:00Z' }) {
+async function fetchLaneSafe({ lang, query, pageToken, max, publishedBefore = '2027-01-01T00:00:00Z' }) {
   try {
     return await fetchSearchPage({ lang, query, pageToken, max, publishedBefore });
   } catch (error) {
@@ -1279,7 +1310,7 @@ function interleaveMany(lists) {
 
 async function searchVideos({ q, language = 'en', category = '', pageToken = '', limit = 24, sort = 'smart', topic = 'general' }) {
   const lang = ['hi', 'en', 'all'].includes(language) ? language : 'en';
-  const safeSort = ['smart', 'oldest', 'newest'].includes(sort) ? sort : 'smart';
+  const safeSort = ['smart', 'oldest', 'newest', 'popular'].includes(sort) ? sort : 'smart';
   const safeTopic = topic === 'bhagwan' ? 'bhagwan' : topic === 'audiobook' ? 'audiobook' : topic === 'trading' ? 'trading' : 'general';
   const max = Math.min(Math.max(Number(limit) || 24, 1), 50);
   const baseQuery = buildQuery(q, category);
@@ -1762,12 +1793,16 @@ function hindhiSnake(hindiPage, englishPage) {
 async function getVideo(id) {
   if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
   const { value } = await cached(`video:${id}`, TTL.video, async () => {
-    if (hasApiKey()) {
+    if (hasApiKey() && !officialInCooldown()) {
       try {
         const video = await getOfficialVideo(id);
-        if (video) return video;
+        if (video) {
+          noteOfficialSuccess();
+          return video;
+        }
       } catch (error) {
         console.warn('[youtube] video details failed, using oembed:', error.message);
+        noteOfficialFailure(error);
       }
     }
     return getOembedVideo(id);
@@ -1778,8 +1813,7 @@ async function getVideo(id) {
 async function relatedVideos({ id, title, channel, language = 'en', limit = 12, topic = 'general' }) {
   const lang = ['hi', 'en', 'all'].includes(language) ? language : 'en';
   const safeTopic = topic === 'audiobook' ? 'audiobook' : topic === 'bhagwan' ? 'bhagwan' : topic === 'trading' ? 'trading' : 'general';
-  const publishedBefore =
-    safeTopic === 'audiobook' || safeTopic === 'trading' ? '2027-01-01T00:00:00Z' : '2023-01-01T00:00:00Z';
+  const publishedBefore = '2027-01-01T00:00:00Z';
   let keywords = clean(title).split(' ').slice(0, 7).join(' ');
   // Keep related lane on-topic: audiobook -> bias query with audiobook so hits stay human-voice books.
   if (safeTopic === 'audiobook' && !/audio[\s\-]*book|ऑडियो\s*बुक/i.test(keywords)) {
@@ -1790,11 +1824,15 @@ async function relatedVideos({ id, title, channel, language = 'en', limit = 12, 
     keywords = `${keywords} trading`;
   }
   const query = clean(`${keywords} ${channel}`).slice(0, 120) || DEFAULT_QUERY[lang];
+  const useOfficial = hasApiKey() && !officialInCooldown();
+  if (!useOfficial) activeMode = 'public';
   const { value } = await cached(`related:${safeTopic}:${publishedBefore}:${lang}:${id}:${query}`, TTL.search, () =>
-    hasApiKey()
-      ? searchOfficial({ q: query, language: lang, limit, publishedBefore }).catch(() =>
-          searchPublic({ q: query, language: lang, limit })
-        )
+    useOfficial
+      ? searchOfficial({ q: query, language: lang, limit, publishedBefore }).catch(error => {
+          noteOfficialFailure(error);
+          activeMode = 'public';
+          return searchPublic({ q: query, language: lang, limit });
+        })
       : searchPublic({ q: query, language: lang, limit })
   );
 
@@ -1852,8 +1890,16 @@ async function suggestions({ q, language = 'en', topic = 'general' }) {
 let activeMode = null;
 
 function mode() {
-  if (!hasApiKey()) return 'public';
+  if (!hasApiKey() || officialInCooldown()) return 'public';
   return activeMode === 'public' ? 'public' : 'live';
+}
+
+function officialStatus() {
+  return {
+    cooldown: officialInCooldown(),
+    cooldownUntil: officialInCooldown() ? new Date(officialCooldownUntil).toISOString() : null,
+    consecutiveFailures: consecutiveOfficialFailures
+  };
 }
 
 // Raw lane fetch for the custom-section feed engine: searches YouTube WITHOUT the
@@ -1871,5 +1917,6 @@ module.exports = {
   hasApiKey,
   mode,
   rawSearch,
+  officialStatus,
   YouTubeError
 };
