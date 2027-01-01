@@ -49,10 +49,58 @@ import {
   usePlaylists
 } from '../lib/store';
 import { getRememberedVideo, rememberVideo, rememberVideos } from '../lib/videoCache';
+import { clearWatchMediaSession, configureWatchMediaSession } from '../lib/watchMediaSession';
 import { useToast } from './Toast';
 import VideoCard from './VideoCard';
 import { WatchSkeleton } from './Skeleton';
 import EmptyState from './EmptyState';
+
+let iframeApiPromise = null;
+
+function loadYouTubeIframeApi() {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  if (iframeApiPromise) return iframeApiPromise;
+
+  iframeApiPromise = new Promise((resolve, reject) => {
+    const previousCallback = window.onYouTubeIframeAPIReady;
+    const scriptUrl = 'https://www.youtube.com/iframe_api';
+    let script = document.querySelector(`script[src="${scriptUrl}"]`);
+    const restoreCallback = () => {
+      window.onYouTubeIframeAPIReady = previousCallback;
+    };
+    const fail = error => {
+      clearTimeout(timeout);
+      restoreCallback();
+      iframeApiPromise = null;
+      reject(error);
+    };
+    const timeout = window.setTimeout(() => {
+      fail(new Error('YouTube IFrame API did not load in time.'));
+    }, 15000);
+
+    window.onYouTubeIframeAPIReady = () => {
+      clearTimeout(timeout);
+      restoreCallback();
+      try {
+        previousCallback?.();
+      } catch (error) {
+        console.warn('[media] Existing YouTube API callback failed:', error);
+      }
+      if (window.YT?.Player) resolve(window.YT);
+      else fail(new Error('YouTube IFrame API loaded without a player.'));
+    };
+
+    if (!script) {
+      script = document.createElement('script');
+      script.src = scriptUrl;
+      script.async = true;
+      document.head.appendChild(script);
+    }
+    script.addEventListener('error', () => fail(new Error('YouTube IFrame API failed to load.')), { once: true });
+  });
+
+  return iframeApiPromise;
+}
 
 function sampleThumbnailPalette(image) {
   const canvas = document.createElement('canvas');
@@ -125,6 +173,9 @@ export default function WatchPage({
   const ambientStageRef = useRef(null);
   const ambientLivePaletteRef = useRef(null);
   const playerFrameRef = useRef(null);
+  const youtubePlayerRef = useRef(null);
+  const mediaPositionTimerRef = useRef(null);
+  const playerLang = language === 'all' ? 'hi' : language;
 
   const storedAmbientSettings = useAmbientSettings();
   const ambientSettings = useMemo(
@@ -140,7 +191,7 @@ export default function WatchPage({
   const isLiked = liked.some(item => item.id === id);
   const channelBlocked = isChannelBlocked(video, blockedChannels);
   const visibleRelated = related.filter(item => !isVideoHidden(item, { blockedChannels, hideSeen, seenVideos }));
-  const thumbnailPalette = thumbnailPaletteResult?.thumbnail === video?.thumbnail
+  const thumbnailPalette = thumbnailPaletteResult && thumbnailPaletteResult.thumbnail === video?.thumbnail
     ? thumbnailPaletteResult.palette
     : null;
 
@@ -243,6 +294,112 @@ export default function WatchPage({
     onAmbientChange?.(null);
     onAmbientPaletteChange?.(null);
   }, [onAmbientChange, onAmbientPaletteChange]);
+
+  useEffect(() => {
+    if (!video) return undefined;
+    let cancelled = false;
+    let player = null;
+
+    loadYouTubeIframeApi()
+      .then(YT => {
+        const iframe = playerFrameRef.current;
+        if (cancelled || !iframe) return;
+
+        const mediaSession = navigator.mediaSession;
+        const updatePosition = () => {
+          if (!mediaSession?.setPositionState || !player) return;
+          const duration = player.getDuration();
+          const position = player.getCurrentTime();
+          if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position)) return;
+          try {
+            mediaSession.setPositionState({
+              duration,
+              position: Math.min(position, duration),
+              playbackRate: player.getPlaybackRate() || 1
+            });
+          } catch (error) {
+            console.warn('[media] Could not update lock-screen playback position:', error.message);
+          }
+        };
+        const setPlaybackState = state => {
+          if (!mediaSession) return;
+          try {
+            mediaSession.playbackState = state;
+          } catch (error) {
+            console.warn('[media] Could not update lock-screen playback state:', error.message);
+          }
+        };
+        const clearPositionTimer = () => {
+          if (mediaPositionTimerRef.current) {
+            window.clearInterval(mediaPositionTimerRef.current);
+            mediaPositionTimerRef.current = null;
+          }
+        };
+
+        try {
+          player = new YT.Player(iframe, {
+            events: {
+              onReady(event) {
+                if (cancelled) return;
+                youtubePlayerRef.current = event.target;
+                playerFrameRef.current = event.target.getIframe();
+                configureWatchMediaSession(mediaSession, window.MediaMetadata, event.target, video);
+                setPlaybackState('none');
+              },
+              onStateChange(event) {
+                if (event.data === YT.PlayerState.PLAYING) {
+                  setPlaybackState('playing');
+                  updatePosition();
+                  clearPositionTimer();
+                  mediaPositionTimerRef.current = window.setInterval(updatePosition, 1000);
+                } else if (event.data === YT.PlayerState.PAUSED) {
+                  clearPositionTimer();
+                  setPlaybackState('paused');
+                  updatePosition();
+                } else if (event.data === YT.PlayerState.ENDED) {
+                  clearPositionTimer();
+                  setPlaybackState('none');
+                  try {
+                    mediaSession?.setPositionState?.();
+                  } catch (error) {
+                    console.warn('[media] Could not clear lock-screen playback position:', error.message);
+                  }
+                }
+              },
+              onError(event) {
+                console.warn('[media] YouTube player reported an error:', event.data);
+                clearPositionTimer();
+                setPlaybackState('none');
+              }
+            }
+          });
+          youtubePlayerRef.current = player;
+        } catch (error) {
+          console.error('[media] Could not connect lock-screen controls to the YouTube player:', error);
+          notify('Lock-screen controls are unavailable; the video player still works normally.');
+        }
+      })
+      .catch(error => {
+        if (cancelled) return;
+        console.warn('[media] Lock-screen controls could not be enabled:', error.message);
+        notify('Lock-screen controls are unavailable; the video player still works normally.');
+      });
+
+    return () => {
+      cancelled = true;
+      if (mediaPositionTimerRef.current) {
+        window.clearInterval(mediaPositionTimerRef.current);
+        mediaPositionTimerRef.current = null;
+      }
+      clearWatchMediaSession(navigator.mediaSession);
+      if (youtubePlayerRef.current === player) youtubePlayerRef.current = null;
+      try {
+        player?.destroy();
+      } catch (error) {
+        console.warn('[media] Could not release the YouTube player:', error.message);
+      }
+    };
+  }, [id, startAt, playerLang, captionLanguage, Boolean(video), notify]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -534,8 +691,18 @@ export default function WatchPage({
 
   if (!video) return null;
 
-  const playerLang = language === 'all' ? 'hi' : language;
-  const playerSrc = `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1&cc_load_policy=1&cc_lang_pref=${captionLanguage}&hl=${playerLang}${startAt > 0 ? `&start=${startAt}` : ''}`;
+  const playerParams = new URLSearchParams({
+    rel: '0',
+    modestbranding: '1',
+    playsinline: '1',
+    cc_load_policy: '1',
+    cc_lang_pref: captionLanguage,
+    hl: playerLang,
+    enablejsapi: '1',
+    origin: window.location.origin
+  });
+  if (startAt > 0) playerParams.set('start', String(startAt));
+  const playerSrc = `https://www.youtube-nocookie.com/embed/${id}?${playerParams.toString()}`;
   const description = safeDescription(video.description);
 
   return (
@@ -592,6 +759,7 @@ export default function WatchPage({
             <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">
               Open on YouTube ↗
             </a>
+            {' '}Background audio and lock-screen controls depend on your phone, browser, and YouTube.
           </p>
 
           <div className="watch-tools">

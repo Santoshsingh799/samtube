@@ -109,6 +109,8 @@ npm start          # http://localhost:5000
 
 SamTube is an installable PWA. Open the HTTPS website on your phone, then use **Install SamTube** in the sidebar or the browser menu. On iPhone, use **Share → Add to Home Screen** in Safari. The offline service worker caches only the app shell and static assets; API responses, account data, and video content are not cached.
 
+The video player provides best-effort lock-screen metadata and play/pause/seek controls where the browser supports Media Session. Background audio after locking the screen is controlled by the phone browser and YouTube and cannot be guaranteed by a web app.
+
 ## Project structure
 
 ```
