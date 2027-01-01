@@ -10,6 +10,7 @@ Koi login nahi, koi database nahi: tumhara data browser ke `localStorage` me reh
 - **Real YouTube search** — official Data API v3 (agar key hai) ya **key-free public mode** (bina key bhi chalta hai).
 - **Hindi / English / All tabs** — ek tap me sirf Hindi videos (`हिंदी` tab), sirf English, ya dono mixed.
 - **Quality filter** — AI-generated, template, logo, intro, status/ringtone spam hata diya jaata hai; educational aur purani videos upar.
+- **Video duration badges** — video cards show the full duration; live broadcasts are marked LIVE.
 - **Sort control** — `Educational + older` (default), `Oldest first`, `Newest first`.
 - **Search suggestions** — type karte waqt live suggestions.
 - **Categories** — Technology, Science, History, Space, AI, Gaming, Music, etc.
@@ -128,6 +129,7 @@ samtube/
 │  ├─ filterEngine.js # topic/keyword matching, scoring, Strict/Balanced/Discovery/Custom modes
 │  ├─ filterEngine.test.js
 │  ├─ youtube.js      # Data API v3 + key-free public provider, normalization
+│  ├─ youtubeDuration.test.js
 │  └─ cache.js        # TTL cache + in-flight de-duplication
 ├─ client/
 │  ├─ src/

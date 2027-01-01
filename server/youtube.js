@@ -847,7 +847,7 @@ function normalizeApiSearchItem(item) {
       snippet.thumbnails?.medium?.url ||
       snippet.thumbnails?.default?.url ||
       `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-    duration: '',
+    duration: snippet.liveBroadcastContent === 'live' ? 'LIVE' : '',
     views: ''
   };
 }
@@ -886,7 +886,7 @@ async function searchOfficial({ q, language, pageToken, limit, publishedBefore =
 
   const videos = (data.items || []).map(normalizeApiSearchItem).filter(Boolean);
   return {
-    videos,
+    videos: await enrichOfficialDurations(videos),
     nextPageToken: data.nextPageToken ? `api:${data.nextPageToken}` : null,
     mode: 'live'
   };
@@ -938,6 +938,42 @@ function parseIsoDuration(iso) {
   return hours
     ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
     : `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+async function enrichOfficialDurations(videos) {
+  const videoIds = [...new Set(videos.map(video => video.id).filter(Boolean))];
+  const durations = new Map();
+
+  for (let offset = 0; offset < videoIds.length; offset += 50) {
+    const ids = videoIds.slice(offset, offset + 50);
+    const params = new URLSearchParams({
+      key: apiKey(),
+      part: 'contentDetails',
+      id: ids.join(',')
+    });
+    const response = await fetchWithTimeout(`https://www.googleapis.com/youtube/v3/videos?${params}`);
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new YouTubeError(data?.error?.message || `YouTube duration lookup failed (${response.status}).`, {
+        status: response.status === 400 ? 400 : 502,
+        code: data?.error?.errors?.[0]?.reason || 'YOUTUBE_API_ERROR',
+        details: data?.error
+      });
+    }
+    if (!Array.isArray(data?.items)) {
+      throw new YouTubeError('YouTube returned an invalid duration response.');
+    }
+
+    for (const item of data.items) {
+      const duration = parseIsoDuration(item.contentDetails?.duration);
+      if (duration) durations.set(item.id, duration);
+    }
+  }
+
+  return videos.map(video => ({
+    ...video,
+    duration: durations.get(video.id) || video.duration || ''
+  }));
 }
 
 function formatCount(value) {
