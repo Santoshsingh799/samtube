@@ -19,6 +19,7 @@ import {
   ScreenShare,
   Sparkles,
   SlidersHorizontal,
+  Timer,
   WifiOff,
   X
 } from 'lucide-react';
@@ -49,6 +50,7 @@ import {
   usePlaylists
 } from '../lib/store';
 import { getRememberedVideo, rememberVideo, rememberVideos } from '../lib/videoCache';
+import { formatSleepTimer, getSleepTimerRemaining, SLEEP_TIMER_PRESETS } from '../lib/sleepTimer';
 import { clearWatchMediaSession, configureWatchMediaSession } from '../lib/watchMediaSession';
 import { useToast } from './Toast';
 import VideoCard from './VideoCard';
@@ -166,6 +168,10 @@ export default function WatchPage({
   const [ambientSettingsOpen, setAmbientSettingsOpen] = useState(false);
   const [thumbnailPaletteResult, setThumbnailPaletteResult] = useState(null);
   const [recording, setRecording] = useState(false);
+  const [sleepTimerOpen, setSleepTimerOpen] = useState(false);
+  const [sleepTimerEndAt, setSleepTimerEndAt] = useState(null);
+  const [sleepTimerPreset, setSleepTimerPreset] = useState(null);
+  const [sleepRemainingSeconds, setSleepRemainingSeconds] = useState(0);
   const popoverRef = useRef(null);
   const recorderRef = useRef(null);
   const streamRef = useRef(null);
@@ -194,6 +200,23 @@ export default function WatchPage({
   const thumbnailPalette = thumbnailPaletteResult && thumbnailPaletteResult.thumbnail === video?.thumbnail
     ? thumbnailPaletteResult.palette
     : null;
+
+  function startSleepTimer(minutes) {
+    const endAt = Date.now() + minutes * 60 * 1000;
+    setSleepTimerEndAt(endAt);
+    setSleepTimerPreset(minutes);
+    setSleepRemainingSeconds(minutes * 60);
+    setSleepTimerOpen(false);
+    notify(`Sleep timer set for ${minutes} minutes.`);
+  }
+
+  function cancelSleepTimer() {
+    setSleepTimerEndAt(null);
+    setSleepTimerPreset(null);
+    setSleepRemainingSeconds(0);
+    setSleepTimerOpen(false);
+    notify('Sleep timer cancelled.');
+  }
 
   useEffect(() => {
     setNoteTime(formatTimestamp(startAt || 0));
@@ -400,6 +423,39 @@ export default function WatchPage({
       }
     };
   }, [id, startAt, playerLang, captionLanguage, Boolean(video), notify]);
+
+  useEffect(() => {
+    if (!sleepTimerEndAt) return undefined;
+
+    const checkDeadline = () => {
+      const remaining = getSleepTimerRemaining(sleepTimerEndAt);
+      setSleepRemainingSeconds(current => current === remaining ? current : remaining);
+      if (remaining > 0) return;
+
+      setSleepTimerEndAt(null);
+      setSleepTimerPreset(null);
+      setSleepRemainingSeconds(0);
+      try {
+        const player = youtubePlayerRef.current;
+        if (typeof player?.pauseVideo !== 'function') {
+          throw new Error('YouTube player is not available.');
+        }
+        player.pauseVideo();
+        notify('Sleep timer finished; video paused.', 'success');
+      } catch (error) {
+        console.error('[sleep timer] Could not pause the YouTube player:', error);
+        notify('Sleep timer finished, but the video could not be paused.', 'error');
+      }
+    };
+
+    checkDeadline();
+    const interval = window.setInterval(checkDeadline, 1000);
+    document.addEventListener('visibilitychange', checkDeadline);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', checkDeadline);
+    };
+  }, [sleepTimerEndAt, notify]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -763,6 +819,15 @@ export default function WatchPage({
           </p>
 
           <div className="watch-tools">
+            <button
+              className={`pill-btn ${sleepTimerOpen || sleepTimerEndAt ? 'active' : ''}`}
+              onClick={() => setSleepTimerOpen(open => !open)}
+              aria-expanded={sleepTimerOpen}
+              aria-controls="sleep-timer-panel"
+            >
+              <Timer size={16} />
+              {sleepTimerEndAt ? `Sleep ${formatSleepTimer(sleepRemainingSeconds)}` : 'Sleep timer'}
+            </button>
             <button className={`pill-btn ${ambient ? 'active' : ''}`} onClick={toggleAmbient} aria-pressed={ambient}>
               <AudioLines size={16} /> Ambient {ambient ? 'on' : 'off'}
             </button>
@@ -780,6 +845,29 @@ export default function WatchPage({
               <Ban size={16} /> {channelBlocked ? 'Unblock channel' : 'Block channel'}
             </button>
           </div>
+          {sleepTimerOpen ? (
+            <section className="sleep-timer-panel" id="sleep-timer-panel" aria-label="Sleep timer">
+              <strong>Pause video after</strong>
+              <div className="sleep-timer-presets">
+                {SLEEP_TIMER_PRESETS.map(minutes => (
+                  <button
+                    className={`category-chip ${sleepTimerPreset === minutes ? 'selected' : ''}`}
+                    key={minutes}
+                    type="button"
+                    onClick={() => startSleepTimer(minutes)}
+                  >
+                    {minutes} min
+                  </button>
+                ))}
+              </div>
+              {sleepTimerEndAt ? (
+                <button className="btn btn-ghost small" type="button" onClick={cancelSleepTimer}>
+                  Cancel timer
+                </button>
+              ) : null}
+              <span className="sleep-timer-note">Background browser limits may delay the timer.</span>
+            </section>
+          ) : null}
           {ambientSettingsOpen ? (
             <section className="ambient-settings-panel" aria-label="Ambient effect settings">
               <div className="ambient-settings-header">

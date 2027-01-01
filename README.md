@@ -111,6 +111,8 @@ SamTube is an installable PWA. Open the HTTPS website on your phone, then use **
 
 The video player provides best-effort lock-screen metadata and play/pause/seek controls where the browser supports Media Session. Background audio after locking the screen is controlled by the phone browser and YouTube and cannot be guaranteed by a web app.
 
+The player also includes a sleep timer with 15-90 minute presets. Browsers may throttle timers while the app is in the background, so the pause can be delayed.
+
 ## Project structure
 
 ```
