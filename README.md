@@ -105,6 +105,10 @@ npm run build
 npm start          # http://localhost:5000
 ```
 
+## Phone installation
+
+SamTube is an installable PWA. Open the HTTPS website on your phone, then use **Install SamTube** in the sidebar or the browser menu. On iPhone, use **Share → Add to Home Screen** in Safari. The offline service worker caches only the app shell and static assets; API responses, account data, and video content are not cached.
+
 ## Project structure
 
 ```

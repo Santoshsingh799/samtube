@@ -1,4 +1,4 @@
-import { BookOpen, Bookmark, CalendarDays, Clock3, Compass, Flame, Heart, Home, Info, ListVideo, LogIn, LogOut, Layers, Sparkles, TrendingUp, Plus, Settings2 } from 'lucide-react';
+import { BookOpen, Bookmark, CalendarDays, Clock3, Compass, Download, Flame, Heart, Home, Info, ListVideo, LogIn, LogOut, Layers, Sparkles, TrendingUp, Plus, Settings2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useHistory, useLikes, usePlaylists } from '../lib/store';
 import { api } from '../lib/api';
@@ -17,7 +17,8 @@ export default function Sidebar({
   onBhagwan,
   onAudiobook,
   onTrading,
-  onLogout
+  onLogout,
+  onInstall
 }) {
   const history = useHistory();
   const liked = useLikes();
@@ -165,6 +166,10 @@ export default function Sidebar({
           <Info size={20} />
           <span>About &amp; setup</span>
         </a>
+        <button className="nav-item install-app-button" type="button" onClick={onInstall}>
+          <Download size={20} />
+          <span>Install SamTube</span>
+        </button>
       </nav>
 
       <div className="sidebar-note">

@@ -371,6 +371,12 @@ code {
   transition: background 0.14s ease, color 0.14s ease;
 }
 
+.install-app-button {
+  width: 100%;
+  font: inherit;
+  cursor: pointer;
+}
+
 .nav-item svg {
   flex: none;
 }

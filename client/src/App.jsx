@@ -31,8 +31,55 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [health, setHealth] = useState(null);
   const [ambientVisual, setAmbientVisual] = useState(null);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [isInstalled, setIsInstalled] = useState(false);
   const ambientScreenRef = useRef(null);
   const ambientLivePaletteRef = useRef(null);
+
+  useEffect(() => {
+    const displayMode = window.matchMedia('(display-mode: standalone)');
+    const updateInstalled = () => setIsInstalled(displayMode.matches || window.navigator.standalone === true);
+    const rememberInstallPrompt = event => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const markInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+      notify('SamTube is ready on your home screen.', 'success');
+    };
+
+    updateInstalled();
+    displayMode.addEventListener?.('change', updateInstalled);
+    window.addEventListener('beforeinstallprompt', rememberInstallPrompt);
+    window.addEventListener('appinstalled', markInstalled);
+    return () => {
+      displayMode.removeEventListener?.('change', updateInstalled);
+      window.removeEventListener('beforeinstallprompt', rememberInstallPrompt);
+      window.removeEventListener('appinstalled', markInstalled);
+    };
+  }, [notify]);
+
+  const handleInstallApp = useCallback(async () => {
+    if (isInstalled) {
+      notify('SamTube is already installed.', 'success');
+      return;
+    }
+    if (!installPrompt) {
+      notify('Android: open the browser menu and choose Install app. iPhone: tap Share, then Add to Home Screen.');
+      return;
+    }
+
+    try {
+      await installPrompt.prompt();
+      const { outcome } = await installPrompt.userChoice;
+      if (outcome === 'accepted') setIsInstalled(true);
+      setInstallPrompt(null);
+    } catch (error) {
+      console.error('[pwa] app installation prompt failed:', error);
+      notify('Could not open the install prompt. Use your browser menu to add SamTube to the home screen.');
+    }
+  }, [installPrompt, isInstalled, notify]);
 
   const language = prefs.language || 'all';
   const sort = prefs.sort || 'smart';
@@ -293,6 +340,7 @@ export default function App() {
           onAudiobook={handleAudiobook}
           onTrading={handleTrading}
           onLogout={handleLogout}
+          onInstall={handleInstallApp}
         />
         {sidebarOpen ? (
           <button className="mobile-scrim" onClick={() => setSidebarOpen(false)} aria-label="Close menu" />
