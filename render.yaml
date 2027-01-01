@@ -5,7 +5,7 @@ services:
     name: samtube
     runtime: node
     plan: free
-    buildCommand: npm ci && npm ci --prefix client && npm run build
+    buildCommand: npm ci && npm ci --include=dev --prefix client && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
