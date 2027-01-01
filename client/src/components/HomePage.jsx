@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Languages, Minus, Play, Plus, RefreshCw, SearchX, SlidersHorizontal, Sparkles, WifiOff, X } from 'lucide-react';
+import { ChevronDown, Minus, Plus, RefreshCw, SearchX, SlidersHorizontal, WifiOff, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { rememberVideos } from '../lib/videoCache';
+import { buildPersonalizedQuery } from '../lib/recommendations';
 import { useToast } from './Toast';
 import VideoCard from './VideoCard';
 import { SkeletonGrid } from './Skeleton';
 import EmptyState from './EmptyState';
-import { blockChannel, GRID_SIZE_OPTIONS, isVideoHidden, setGridSize, useBlockedChannels, useGridSize, useHideSeen, useSeenVideos } from '../lib/store';
+import { blockChannel, GRID_SIZE_OPTIONS, isVideoHidden, setGridSize, useBlockedChannels, useGridSize, useHideSeen, useHistory, useLikes, useSeenVideos } from '../lib/store';
 
 export const CATEGORIES = [
   'All',
@@ -180,6 +181,8 @@ export default function HomePage({
   const sentinelRef = useRef(null);
   const notify = useToast();
   const gridSize = useGridSize();
+  const history = useHistory();
+  const likedVideos = useLikes();
   const blockedChannels = useBlockedChannels();
   const hideSeen = useHideSeen();
   const seenVideos = useSeenVideos();
@@ -197,6 +200,11 @@ export default function HomePage({
     }
     return query;
   })();
+  const personalizedQuery = useMemo(
+    () => topic === 'general' && !effectiveQuery ? buildPersonalizedQuery(likedVideos, history) : '',
+    [topic, effectiveQuery, likedVideos, history]
+  );
+  const feedQuery = effectiveQuery || personalizedQuery;
   const activeCategory = isSpecial ? 'All' : category;
 
   const activeGroupConfig = useMemo(() => {
@@ -304,7 +312,7 @@ export default function HomePage({
     setNextToken(null);
 
     api
-      .search({ q: effectiveQuery, language, sort, category: activeCategory, topic, limit: 24 }, { signal: controller.signal })
+      .search({ q: feedQuery, language, sort, category: activeCategory, topic, limit: 24 }, { signal: controller.signal })
       .then(data => {
         rememberVideos(data.videos);
         setVideos(data.videos || []);
@@ -319,13 +327,13 @@ export default function HomePage({
       });
 
     return () => controller.abort();
-  }, [effectiveQuery, language, sort, activeCategory, topic, attempt, refreshKey]);
+  }, [feedQuery, language, sort, activeCategory, topic, attempt, refreshKey]);
 
   const loadMore = useCallback(async () => {
     if (!nextToken || loadingMore) return;
     setLoadingMore(true);
     try {
-      const data = await api.search({ q: effectiveQuery, language, sort, category: activeCategory, topic, pageToken: nextToken, limit: 24 });
+      const data = await api.search({ q: feedQuery, language, sort, category: activeCategory, topic, pageToken: nextToken, limit: 24 });
       rememberVideos(data.videos);
       setVideos(current => {
         const seen = new Set(current.map(video => video.id));
@@ -343,7 +351,7 @@ export default function HomePage({
     } finally {
       setLoadingMore(false);
     }
-  }, [nextToken, loadingMore, effectiveQuery, language, sort, activeCategory, topic, mode, notify]);
+  }, [nextToken, loadingMore, feedQuery, language, sort, activeCategory, topic, mode, notify]);
 
   useEffect(() => {
     const node = sentinelRef.current;
@@ -366,82 +374,16 @@ export default function HomePage({
         ? 'Bhagwan Shows & Videos'
         : query
           ? `Results for “${query}”`
-          : language === 'hi'
-            ? 'Hindi videos'
-            : language === 'en'
-              ? 'English videos'
-              : 'Hindi + English videos';
-
-  const languageLabel = isTrading
-    ? '📈 Trading — Learn the Market • Hindi + English'
-    : isAudiobook
-      ? '🎧 Audiobooks — Hindi + English • No AI voice'
-      : isBhagwan
-        ? 'Bhagwan — Mahabharat • Ramayan • Upanishad'
-        : language === 'hi'
-          ? 'Hindi preference'
-          : language === 'en'
-            ? 'English preference'
-            : 'Hindi + English mix';
+          : personalizedQuery
+            ? 'Picked for you'
+            : language === 'hi'
+              ? 'Hindi videos'
+              : language === 'en'
+                ? 'English videos'
+                : 'Hindi + English videos';
 
   return (
     <div className="page">
-      <section className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow">Discover • Learn • Explore</p>
-          <h1>
-            Watch what you <em>love.</em>
-          </h1>
-          <p className="hero-sub">
-            {isTrading
-              ? 'Learning videos only — share market, technical and fundamental analysis, candlesticks, options, risk management. Hindi and English. Live tips, paid courses, and telegram scams are removed.'
-              : isAudiobook
-                ? 'Hindi and English audiobooks — up to 2026 (all books so far), human voice only. No AI voice or AI-generated audiobooks.'
-                : 'Hindi and English videos — all videos up to 2026, educational first. Search, watch, like, and make your playlists.'}
-          </p>
-          <div className="hero-chips">
-            <span className="chip">
-              <span
-                className={`status-dot ${
-                  health == null ? '' : health.ok ? (health.mode === 'live' ? 'live' : 'public') : 'off'
-                }`}
-              />
-              {health == null
-                ? 'Connecting…'
-                : health.ok
-                  ? health.mode === 'live'
-                    ? 'Live YouTube API'
-                    : 'Key-free mode'
-                  : 'Server offline'}
-            </span>
-            <span className="chip">
-              <Languages size={14} />
-              {languageLabel}
-            </span>
-            <span className="chip" title={isAudiobook ? 'Audiobooks: all books up to 2026' : isTrading ? 'Trading videos: all up to 2026' : 'All videos up to 2026'}>
-              {isAudiobook ? '📚 Up to 2026 • All books' : isTrading ? '📈 Up to 2026 • All videos' : '🕰️ Up to 2026 • All videos'}
-            </span>
-            <span className="chip" title={isAudiobook ? 'Human voice only — no AI voice' : isTrading ? 'Educational trading only — no tips or scams' : 'No login needed'}>
-              {isAudiobook ? '🎙️ Human voice only • No AI voice' : isTrading ? '🎓 Learning videos only' : (
-                <>
-                  <Sparkles size={14} />
-                  No login needed
-                </>
-              )}
-            </span>
-          </div>
-        </div>
-        <div className="hero-art" aria-hidden="true">
-          <span className="hero-glow" />
-          <span className="hero-play">
-            <Play size={38} fill="currentColor" />
-          </span>
-          <span className="float-pill float-a">▶ 4K docs</span>
-          <span className="float-pill float-b">♪ music</span>
-          <span className="float-pill float-c">🕰️ old docs</span>
-        </div>
-      </section>
-
       <div className="filter-bar">
         <div className="filter-left">
           <div className="lang-tabs" role="tablist" aria-label="Video language">
@@ -856,7 +798,9 @@ export default function HomePage({
                   : 'Mahabharat • Ramayan • Upanishad • Ganga • Geeta • Krishna • Shiv · From YouTube'
               : query || category !== 'All'
                 ? `${[query, category !== 'All' ? category : ''].filter(Boolean).join(' • ')} · From YouTube`
-                : 'Discovered on YouTube'}
+                : personalizedQuery
+                  ? 'Based on your likes and recent watches, saved only on this device'
+                  : 'Discovered on YouTube'}
           </p>
         </div>
         <div className="heading-actions">

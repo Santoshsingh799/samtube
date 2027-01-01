@@ -154,5 +154,6 @@ samtube/
 - Embedded player sirf wahi videos chalata hai jinke owner ne embedding allow ki ho.
 - Captions tabhi dikhte hain jab video me requested language ki caption track ho.
 - History/likes/playlists browser-specific hain — doosre browser ya incognito me nahi dikhenge.
+- Home recommendations derive from recent watch history and liked-video titles/channels in this browser. Only the resulting search keywords are sent with the search request; raw history stays local. With no history or likes, the regular discovery feed remains.
 - Notes, clips, blocked channels, seen-video state, pinned searches, and study progress are also stored in this browser. Screen recording requires a supported browser on HTTPS or localhost; the browser asks which screen/tab to share, and tab audio depends on the browser's sharing option.
 - Ambient settings are saved in this browser and can be changed from the video player. Live frame colors on `https://samtube-kws1.onrender.com` require the supplied Ambilight bridge extension: run `npm ci --engine-strict=false` and `npm run build:chromium` in its folder, load its `dist` folder unpacked in Chrome, and allow access to `youtube-nocookie.com`. The bridge also supports localhost development. Without the bridge, Ambient falls back to thumbnail colors. It never requests screen-sharing permission.
