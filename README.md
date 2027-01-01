@@ -7,12 +7,12 @@ Koi login nahi, koi database nahi: tumhara data browser ke `localStorage` me reh
 
 ## Features
 
-- **Real YouTube search** — official Data API v3 (agar key hai) ya **key-free public mode** (bina key bhi chalta hai).
+- **Real YouTube search** — keyword searches show YouTube results across topics without the discovery feed's education, age, or spam curation; official Data API v3 (agar key hai) ya **key-free public mode** (bina key bhi chalta hai).
 - **Dark and light themes** — switch from the top bar; SamTube remembers your choice.
 - **Hindi / English / All tabs** — ek tap me sirf Hindi videos (`हिंदी` tab), sirf English, ya dono mixed.
-- **Quality filter** — AI-generated, template, logo, intro, status/ringtone spam hata diya jaata hai; educational aur purani videos upar.
+- **Curated discovery modes** — general keyword searches stay close to YouTube results; Bhagwan, audiobook, and trading feeds keep their topic-specific filters.
 - **Video duration badges** — video cards show the full duration; live broadcasts are marked LIVE.
-- **Sort control** — `Educational + older` (default), `Oldest first`, `Newest first`.
+- **Sort control** — YouTube relevance (default), `Most viewed`, `Oldest first`, `Newest first`.
 - **Search suggestions** — type karte waqt live suggestions.
 - **Categories** — Technology, Science, History, Space, AI, Gaming, Music, etc.
 - **Special lanes** — ॐ Bhagwan (Mahabharat/Ramayan/Upanishad), 🎧 Audiobooks (human voice only, 2026 tak), 📈 Trading (sirf trading-SIKHNE wali videos — share market, analysis, options; 2026 tak).

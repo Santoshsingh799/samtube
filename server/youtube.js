@@ -691,10 +691,8 @@ function detectLanguage(video) {
 }
 
 /**
- * Removes AI/template spam, keeps ONLY pre-2023 videos (audiobooks + trading: 2026 tak),
- * prefers educational + older videos, and enforces language (hi / en / all) and
- * optional Bhagwan / Audiobook / Trading topic. Ranking happens after the API cache,
- * so switching sort/filter is instant and never costs extra quota.
+ * Curates discovery feeds and special-topic lanes. General keyword searches bypass
+ * this ranking so search results stay aligned with YouTube's own results.
  */
 function rankVideos(videos, { language = 'en', category = '', sort = 'smart', topic = 'general', relaxed = false } = {}) {
   const deduped = [];
@@ -852,7 +850,7 @@ function normalizeApiSearchItem(item) {
   };
 }
 
-async function searchOfficial({ q, language, pageToken, limit, publishedBefore = '2027-01-01T00:00:00Z' }) {
+async function searchOfficial({ q, language, pageToken, limit, sort = 'smart', publishedBefore = '2027-01-01T00:00:00Z' }) {
   const key = apiKey();
   const { hl, gl, relevanceLanguage } = locale(language);
   const params = new URLSearchParams({
@@ -866,8 +864,8 @@ async function searchOfficial({ q, language, pageToken, limit, publishedBefore =
     videoEmbeddable: 'true'
   });
   if (relevanceLanguage) params.set('relevanceLanguage', relevanceLanguage);
-  // All videos up to today (up to 2027-01-01). Year filter is applied on the client.
-  params.set('publishedBefore', publishedBefore);
+  params.set('order', sort === 'popular' ? 'viewCount' : sort === 'newest' || sort === 'oldest' ? 'date' : 'relevance');
+  if (publishedBefore) params.set('publishedBefore', publishedBefore);
   // Stored tokens carry an "api:" prefix — strip it before sending to Google.
   const rawToken = typeof pageToken === 'string' && pageToken.startsWith('api:') ? pageToken.slice(4) : pageToken;
   if (rawToken) params.set('pageToken', rawToken);
@@ -1182,12 +1180,40 @@ function buildQuery(q, category) {
   return [search, categoryPart].filter(Boolean).join(' ').trim();
 }
 
-async function fetchSearchPage({ lang, query, pageToken, max, publishedBefore = '2027-01-01T00:00:00Z' }) {
-  const key = `search:${publishedBefore}:${lang}:${max}:${query}:${pageToken}`;
+function sortSearchResults(videos, sort) {
+  const seen = new Set();
+  const unique = videos.filter(video => {
+    if (!video?.id || seen.has(video.id)) return false;
+    seen.add(video.id);
+    return true;
+  });
+
+  if (sort === 'popular') {
+    return unique.sort((a, b) => parseViewCount(b.views) - parseViewCount(a.views));
+  }
+
+  if (sort === 'newest' || sort === 'oldest') {
+    const direction = sort === 'newest' ? -1 : 1;
+    return unique.sort((a, b) => {
+      const dateA = Date.parse(a.publishedAt || '');
+      const dateB = Date.parse(b.publishedAt || '');
+      const validA = Number.isFinite(dateA);
+      const validB = Number.isFinite(dateB);
+      if (validA !== validB) return validA ? -1 : 1;
+      if (!validA) return 0;
+      return direction * (dateA - dateB);
+    });
+  }
+
+  return unique;
+}
+
+async function fetchSearchPage({ lang, query, pageToken, max, sort = 'smart', publishedBefore = '2027-01-01T00:00:00Z' }) {
+  const key = `search:${publishedBefore}:${lang}:${sort}:${max}:${query}:${pageToken}`;
   const { value, cached: fromCache } = await cached(key, TTL.search, async () => {
     if (hasApiKey() && !officialInCooldown()) {
       try {
-        const result = await searchOfficial({ q: query, language: lang, pageToken, limit: max, publishedBefore });
+        const result = await searchOfficial({ q: query, language: lang, pageToken, limit: max, sort, publishedBefore });
         activeMode = 'live';
         noteOfficialSuccess();
         return result;
@@ -1204,9 +1230,9 @@ async function fetchSearchPage({ lang, query, pageToken, max, publishedBefore = 
 }
 
 // One lane failing (YouTube hiccup / rate-limit) must not kill the whole feed.
-async function fetchLaneSafe({ lang, query, pageToken, max, publishedBefore = '2027-01-01T00:00:00Z' }) {
+async function fetchLaneSafe({ lang, query, pageToken, max, sort = 'smart', publishedBefore = '2027-01-01T00:00:00Z' }) {
   try {
-    return await fetchSearchPage({ lang, query, pageToken, max, publishedBefore });
+    return await fetchSearchPage({ lang, query, pageToken, max, sort, publishedBefore });
   } catch (error) {
     console.warn(`[youtube] lane failed (${query}): ${error.message}`);
     return { videos: [], nextPageToken: null, mode: 'public', cached: false };
@@ -1681,6 +1707,26 @@ async function searchVideosUnbounded({ q, language = 'en', category = '', pageTo
       cached: pages.every(page => page.cached),
       filters: { language: lang, sort: safeSort, category: '', topic: 'trading' },
       stats: { fetched: raw.length, shown: ranked.length, rounds, batch: batchStart }
+    };
+  }
+
+  if (safeTopic === 'general' && baseQuery) {
+    const query = lang === 'hi' && !DEVANAGARI.test(baseQuery) ? `${baseQuery} हिंदी` : baseQuery;
+    const result = await fetchLaneSafe({
+      lang,
+      query,
+      pageToken,
+      max,
+      sort: safeSort,
+      publishedBefore: null
+    });
+    const videos = sortSearchResults(result.videos || [], safeSort);
+    return {
+      ...result,
+      videos,
+      query,
+      filters: { language: lang, sort: safeSort, category, topic: 'general' },
+      stats: { fetched: (result.videos || []).length, shown: videos.length }
     };
   }
 

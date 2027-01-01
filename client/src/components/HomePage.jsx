@@ -477,7 +477,7 @@ export default function HomePage({
           <label className="sort-control">
             <span>Sort</span>
             <select value={sort} onChange={event => onSortChange?.(event.target.value)} aria-label="Sort videos">
-              <option value="smart">{isAudiobook ? 'Smart (books first)' : isTrading ? 'Smart (learning first)' : 'Educational + older'}</option>
+              <option value="smart">{isAudiobook ? 'Smart (books first)' : isTrading ? 'Smart (learning first)' : topic === 'general' ? 'YouTube relevance' : 'Smart'}</option>
               <option value="popular">Most viewed</option>
               <option value="oldest">Oldest first</option>
               <option value="newest">Newest first</option>
@@ -671,7 +671,7 @@ export default function HomePage({
             ? 'Audiobooks mode: Hindi + English, up to 2026 (all books so far) — human voice only. AI voice, AI-generated, and TTS audiobooks are removed. Language: All = Hindi + English mix.'
             : isBhagwan
               ? 'Bhagwan mode: Mahabharat, Ramayan, Upanishad, Ganga, Geeta, Krishna, Shiv, Hanuman — all videos up to 2026. AI, template, and logo videos are removed.'
-              : 'All videos up to 2026. AI-generated, template, logo, intro, and status videos are removed. Educational videos first.'}
+              : 'Search any topic to see matching YouTube videos. Use the filters to narrow results by category, year, duration, or views.'}
       </p>
 
       {isBhagwan ? (

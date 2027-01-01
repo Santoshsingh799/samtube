@@ -116,3 +116,50 @@ test('search returns no more videos than the requested page size', async t => {
   assert.equal(result.pendingVideos.length, 1);
   assert.equal(result.videos.length + result.pendingVideos.length, ids.length);
 });
+
+test('general keyword search preserves YouTube matches without discovery curation', async t => {
+  const originalFetch = global.fetch;
+  const ids = ['J7mIBiZGH7g', 'dQw4w9WgXcQ', '9bZkp7q19f0'];
+  let searchUrl;
+  global.fetch = async input => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/search')) {
+      searchUrl = url;
+      return {
+        ok: true,
+        json: async () => ({
+          items: ids.map((videoId, index) => ({
+            id: { videoId },
+            snippet: {
+              title: [
+                'AI-generated music video status template',
+                'Funny cat meme 2027',
+                'Latest music performance'
+              ][index],
+              channelTitle: 'YouTube Channel',
+              publishedAt: '2027-01-02T00:00:00Z',
+              thumbnails: {}
+            }
+          }))
+        })
+      };
+    }
+    if (url.pathname.endsWith('/videos')) {
+      return {
+        ok: true,
+        json: async () => ({ items: ids.map(id => ({ id, contentDetails: { duration: 'PT2M' } })) })
+      };
+    }
+    throw new Error(`Unexpected YouTube API request: ${url.pathname}`);
+  };
+  t.after(() => {
+    global.fetch = originalFetch;
+  });
+
+  const result = await searchVideos({ q: 'comedy videos', language: 'all', limit: 3 });
+
+  assert.deepEqual(result.videos.map(video => video.id), ids);
+  assert.equal(result.pendingVideos.length, 0);
+  assert.equal(searchUrl.searchParams.get('q'), 'comedy videos');
+  assert.equal(searchUrl.searchParams.has('publishedBefore'), false);
+});

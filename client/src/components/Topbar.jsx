@@ -123,7 +123,7 @@ export default function Topbar({
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder={topic === 'bhagwan' ? 'Mahabharat, Ramayan, Geeta search...' : topic === 'audiobook' ? 'Audiobook search — human voice only...' : topic === 'trading' ? 'Trading search — share market, analysis, options...' : language === 'hi' ? 'Search videos...' : 'Search videos...'}
+          placeholder={topic === 'bhagwan' ? 'Mahabharat, Ramayan, Geeta search...' : topic === 'audiobook' ? 'Audiobook search — human voice only...' : topic === 'trading' ? 'Trading search — share market, analysis, options...' : 'Search YouTube videos...'}
           aria-label="Search videos"
           autoComplete="off"
         />
