@@ -67,6 +67,12 @@ export const prefsStore = createStore('prefs', {
   sort: 'smart',
   topic: 'general'
 });
+export const GRID_SIZE_OPTIONS = Object.freeze([
+  { id: 'small', label: 'Small', minWidth: 160 },
+  { id: 'medium', label: 'Medium', minWidth: 272 },
+  { id: 'large', label: 'Large', minWidth: 360 }
+]);
+export const gridSizeStore = createStore('grid_size', 'medium');
 export const DEFAULT_AMBIENT_SETTINGS = Object.freeze({
   intensity: 80,
   leftColor: '#ff485c',
@@ -101,6 +107,7 @@ function useStore(store) {
 }
 
 export const usePrefs = () => useStore(prefsStore);
+export const useGridSize = () => useStore(gridSizeStore);
 export const useAmbientSettings = () => useStore(ambientSettingsStore);
 export const useHistory = () => useStore(historyStore);
 export const useSeenVideos = () => useStore(seenVideosStore);
@@ -136,6 +143,11 @@ export function slimVideo(video) {
 
 export function setPreference(key, value) {
   prefsStore.set(current => ({ ...current, [key]: value }));
+}
+
+export function setGridSize(size) {
+  if (!GRID_SIZE_OPTIONS.some(option => option.id === size)) return;
+  gridSizeStore.set(size);
 }
 
 export function setAmbientSettings(settings) {

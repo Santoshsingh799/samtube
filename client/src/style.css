@@ -1158,8 +1158,35 @@ code {
 
 .video-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--video-card-min-width, 272px), 1fr));
   gap: 24px 18px;
+}
+
+.grid-size-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.grid-size-label {
+  padding: 0 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.grid-size-label span {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.grid-size-control .icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2672,7 +2699,7 @@ code {
   }
 
   .video-grid {
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(var(--video-card-min-width, 230px), 1fr));
     gap: 20px 14px;
   }
 
@@ -2759,7 +2786,8 @@ code {
   }
 
   .video-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fill, minmax(var(--video-card-min-width, 272px), 1fr));
+    gap: 16px 12px;
   }
 
   .thumb-sm {

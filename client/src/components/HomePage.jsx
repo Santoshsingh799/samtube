@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Languages, Play, RefreshCw, SearchX, SlidersHorizontal, Sparkles, WifiOff, X } from 'lucide-react';
+import { ChevronDown, Languages, Minus, Play, Plus, RefreshCw, SearchX, SlidersHorizontal, Sparkles, WifiOff, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { rememberVideos } from '../lib/videoCache';
 import { useToast } from './Toast';
 import VideoCard from './VideoCard';
 import { SkeletonGrid } from './Skeleton';
 import EmptyState from './EmptyState';
-import { blockChannel, isVideoHidden, useBlockedChannels, useHideSeen, useSeenVideos } from '../lib/store';
+import { blockChannel, GRID_SIZE_OPTIONS, isVideoHidden, setGridSize, useBlockedChannels, useGridSize, useHideSeen, useSeenVideos } from '../lib/store';
 
 export const CATEGORIES = [
   'All',
@@ -179,6 +179,7 @@ export default function HomePage({
   const [contentType, setContentType] = useState('any');
   const sentinelRef = useRef(null);
   const notify = useToast();
+  const gridSize = useGridSize();
   const blockedChannels = useBlockedChannels();
   const hideSeen = useHideSeen();
   const seenVideos = useSeenVideos();
@@ -230,6 +231,9 @@ export default function HomePage({
   const viewsConfig = useMemo(() => {
     return VIEWS_OPTIONS.find(option => option.id === viewsFilter) || VIEWS_OPTIONS[0];
   }, [viewsFilter]);
+
+  const gridSizeIndex = Math.max(0, GRID_SIZE_OPTIONS.findIndex(option => option.id === gridSize));
+  const activeGridSize = GRID_SIZE_OPTIONS[gridSizeIndex] || GRID_SIZE_OPTIONS[1];
 
   const displayVideos = useMemo(() => {
     return videos.filter(video => {
@@ -877,6 +881,29 @@ export default function HomePage({
             </button>
           ) : null}
           <span className="result-count">{displayVideos.length} loaded{durationFilter !== 'any' ? ` (${videos.length})` : ''}</span>
+          <div className="grid-size-control" role="group" aria-label="Video grid size">
+            <span className="grid-size-label">Grid <span>{activeGridSize.label}</span></span>
+            <button
+              className="icon-btn small"
+              type="button"
+              onClick={() => setGridSize(GRID_SIZE_OPTIONS[gridSizeIndex - 1]?.id)}
+              disabled={gridSizeIndex === 0}
+              aria-label="Make video cards smaller"
+              title="Make video cards smaller"
+            >
+              <Minus size={15} />
+            </button>
+            <button
+              className="icon-btn small"
+              type="button"
+              onClick={() => setGridSize(GRID_SIZE_OPTIONS[gridSizeIndex + 1]?.id)}
+              disabled={gridSizeIndex === GRID_SIZE_OPTIONS.length - 1}
+              aria-label="Make video cards larger"
+              title="Make video cards larger"
+            >
+              <Plus size={15} />
+            </button>
+          </div>
           <button
             className="icon-btn"
             onClick={() => setAttempt(value => value + 1)}

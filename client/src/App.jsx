@@ -15,12 +15,13 @@ import TodayPage from './components/TodayPage';
 import FeatureLibraryPage from './components/FeatureLibraryPage';
 import { api } from './lib/api';
 import { navigate, useHashRoute } from './lib/router';
-import { completeStudyTimer, setPreference, setUser, usePrefs, useStudyTimer, useUser } from './lib/store';
+import { completeStudyTimer, GRID_SIZE_OPTIONS, setPreference, setUser, useGridSize, usePrefs, useStudyTimer, useUser } from './lib/store';
 import { useToast } from './components/Toast';
 
 export default function App() {
   const route = useHashRoute();
   const prefs = usePrefs();
+  const gridSize = useGridSize();
   const studyTimer = useStudyTimer();
   const user = useUser();
   const notify = useToast();
@@ -38,6 +39,7 @@ export default function App() {
   const topic = prefs.topic || 'general';
   const captionLanguage = prefs.captionLanguage || (language === 'all' ? 'hi' : language);
   const category = prefs.category || 'All';
+  const gridSizeOption = GRID_SIZE_OPTIONS.find(option => option.id === gridSize) || GRID_SIZE_OPTIONS[1];
 
   useEffect(() => {
     if (studyTimer.status !== 'running') return undefined;
@@ -231,7 +233,11 @@ export default function App() {
   const needsAuth = sectionsRoute && !user;
 
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      data-grid-size={gridSizeOption.id}
+      style={{ '--video-card-min-width': `${gridSizeOption.minWidth}px` }}
+    >
       {ambientVisual?.settings.fullScreen ? (
         <div
           ref={ambientScreenRef}
