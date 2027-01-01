@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://samtube-kws1.onrender.com/sitemap.xml
