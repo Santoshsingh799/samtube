@@ -60,6 +60,17 @@ import EmptyState from './EmptyState';
 
 let iframeApiPromise = null;
 
+function getYouTubePlaybackUrl(id, startAt) {
+  const url = new URL('https://www.youtube.com/watch');
+  url.searchParams.set('v', id);
+  if (startAt > 0) url.searchParams.set('t', `${Math.floor(startAt)}s`);
+
+  if (/Android/i.test(navigator.userAgent)) {
+    return url.href.replace(/^https:\/\//, 'intent://') + '#Intent;scheme=https;package=com.brave.browser;end';
+  }
+  return url.href;
+}
+
 function loadYouTubeIframeApi() {
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (iframeApiPromise) return iframeApiPromise;
@@ -202,6 +213,7 @@ export default function WatchPage({
   const seenVideos = useSeenVideos();
   const playlists = usePlaylists();
   const notify = useToast();
+  const youtubePlaybackUrl = getYouTubePlaybackUrl(id, startAt);
   const isLiked = liked.some(item => item.id === id);
   const channelBlocked = isChannelBlocked(video, blockedChannels);
   const visibleRelated = related.filter(item => !isVideoHidden(item, { blockedChannels, hideSeen, seenVideos }));
@@ -909,10 +921,10 @@ export default function WatchPage({
           </p>
           <a
             className="pill-btn"
-            href={`https://www.youtube.com/watch?v=${encodeURIComponent(id)}${startAt > 0 ? `&t=${Math.floor(startAt)}s` : ''}`}
-            aria-label="Open and play this video on YouTube"
+            href={youtubePlaybackUrl}
+            aria-label={youtubePlaybackUrl.startsWith('intent:') ? 'Open this video in Brave' : 'Open this video on YouTube'}
           >
-            <ExternalLink size={16} /> Play this video on YouTube
+            <ExternalLink size={16} /> {youtubePlaybackUrl.startsWith('intent:') ? 'Play in Brave' : 'Play this video on YouTube'}
           </a>
           <details className="background-playback-help">
             <summary>Listen with your screen off in Brave</summary>
@@ -921,7 +933,7 @@ export default function WatchPage({
               when Brave Background Play is enabled. Open the video directly on YouTube in Brave instead.
             </p>
             <ol>
-              <li>Tap <strong>Play this video on YouTube</strong> above. It opens the same video in this browser tab; if Android opens the YouTube app, copy the link and paste it into Brave's address bar.</li>
+              <li>Tap the button above. On Android it targets the Brave browser directly, not the YouTube app.</li>
               <li>Keep Brave's <strong>Settings → Media → Background Play</strong> enabled and start the video on YouTube.</li>
               <li>Lock your phone. If playback pauses, resume it with the lock-screen controls.</li>
             </ol>
