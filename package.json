@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^7.6.11",
+    "@capacitor/app-launcher": "^7.0.4",
     "@capacitor/core": "^7.6.11",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
