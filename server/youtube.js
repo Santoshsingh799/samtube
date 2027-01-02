@@ -1712,7 +1712,7 @@ async function searchVideosUnbounded({ q, language = 'en', category = '', pageTo
 
   if (safeTopic === 'general' && baseQuery) {
     const query = lang === 'hi' && !DEVANAGARI.test(baseQuery) ? `${baseQuery} हिंदी` : baseQuery;
-    const result = await fetchLaneSafe({
+    const result = await fetchSearchPage({
       lang,
       query,
       pageToken,

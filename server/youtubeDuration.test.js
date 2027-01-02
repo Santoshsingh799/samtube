@@ -163,3 +163,22 @@ test('general keyword search preserves YouTube matches without discovery curatio
   assert.equal(searchUrl.searchParams.get('q'), 'comedy videos');
   assert.equal(searchUrl.searchParams.has('publishedBefore'), false);
 });
+
+test('general keyword search surfaces upstream failures instead of returning empty results', async t => {
+  const originalFetch = global.fetch;
+  const originalApiKey = process.env.YOUTUBE_API_KEY;
+  delete process.env.YOUTUBE_API_KEY;
+  global.fetch = async () => {
+    throw new Error('YouTube connection failed');
+  };
+  t.after(() => {
+    global.fetch = originalFetch;
+    if (originalApiKey === undefined) delete process.env.YOUTUBE_API_KEY;
+    else process.env.YOUTUBE_API_KEY = originalApiKey;
+  });
+
+  await assert.rejects(
+    searchVideos({ q: 'upstream failure regression', language: 'all', limit: 1 }),
+    /YouTube connection failed/
+  );
+});
