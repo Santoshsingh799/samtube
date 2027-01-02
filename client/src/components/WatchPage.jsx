@@ -914,15 +914,15 @@ export default function WatchPage({
           <details className="background-playback-help">
             <summary>Listen with your screen off in Brave</summary>
             <p>
-              SamTube is a website and cannot change Android's background-playback rules. Use the SamTube
-              website in Brave's regular browser tab so Brave can manage playback.
+              SamTube plays videos in an embedded YouTube player, which may pause when the screen locks even
+              when Brave Background Play is enabled. Open the video directly on YouTube in Brave instead.
             </p>
             <ol>
-              <li>Open the SamTube website directly in Brave.</li>
-              <li>In Brave, enable <strong>Settings → Media → Background Play</strong>.</li>
-              <li>Play the video in that Brave tab, then lock your phone. If it pauses, resume it using the lock-screen controls.</li>
+              <li>Tap <strong>Open on YouTube</strong> above. If Android opens the YouTube app, copy the link and paste it into Brave's address bar.</li>
+              <li>Keep Brave's <strong>Settings → Media → Background Play</strong> enabled and start the video on YouTube.</li>
+              <li>Lock your phone. If playback pauses, resume it with the lock-screen controls.</li>
             </ol>
-            <p>Playback still depends on Brave, Android, and YouTube; SamTube cannot guarantee that the phone will keep playing.</p>
+            <p>This leaves SamTube's privacy-enhanced embedded player unchanged; screen-off playback happens on YouTube in Brave.</p>
           </details>
 
           <div className="watch-tools">
