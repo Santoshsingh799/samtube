@@ -477,7 +477,7 @@ export default function HomePage({
           <label className="sort-control">
             <span>Sort</span>
             <select value={sort} onChange={event => onSortChange?.(event.target.value)} aria-label="Sort videos">
-              <option value="smart">{isAudiobook ? 'Smart (books first)' : isTrading ? 'Smart (learning first)' : topic === 'general' ? 'YouTube relevance' : 'Smart'}</option>
+              <option value="smart">{isAudiobook ? 'Smart (books first)' : isTrading ? 'Smart (learning first)' : topic === 'general' && feedQuery ? 'YouTube relevance' : 'Educational + older'}</option>
               <option value="popular">Most viewed</option>
               <option value="oldest">Oldest first</option>
               <option value="newest">Newest first</option>
