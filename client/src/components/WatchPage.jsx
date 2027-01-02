@@ -905,12 +905,15 @@ export default function WatchPage({
             </div>
           </div>
           <p className="player-hint">
-            Video not playing here?{' '}
-            <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">
-              Open on YouTube ↗
-            </a>
-            {' '}Background playback depends on your phone, browser, and YouTube.
+            Want this video to keep playing with the screen off? Open it directly on YouTube in Brave.
           </p>
+          <a
+            className="pill-btn"
+            href={`https://www.youtube.com/watch?v=${encodeURIComponent(id)}${startAt > 0 ? `&t=${Math.floor(startAt)}s` : ''}`}
+            aria-label="Open and play this video on YouTube"
+          >
+            <ExternalLink size={16} /> Play this video on YouTube
+          </a>
           <details className="background-playback-help">
             <summary>Listen with your screen off in Brave</summary>
             <p>
@@ -918,7 +921,7 @@ export default function WatchPage({
               when Brave Background Play is enabled. Open the video directly on YouTube in Brave instead.
             </p>
             <ol>
-              <li>Tap <strong>Open on YouTube</strong> above. If Android opens the YouTube app, copy the link and paste it into Brave's address bar.</li>
+              <li>Tap <strong>Play this video on YouTube</strong> above. It opens the same video in this browser tab; if Android opens the YouTube app, copy the link and paste it into Brave's address bar.</li>
               <li>Keep Brave's <strong>Settings → Media → Background Play</strong> enabled and start the video on YouTube.</li>
               <li>Lock your phone. If playback pauses, resume it with the lock-screen controls.</li>
             </ol>
