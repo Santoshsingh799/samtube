@@ -47,7 +47,7 @@ The Android app is a Capacitor wrapper around the live SamTube service. Build a 
 npm run android:apk
 ```
 
-The installable APK is created at `android/app/build/outputs/apk/debug/app-debug.apk`. Building requires Node.js, JDK 21+, and Android SDK Platform 35. Android may ask you to allow installs from this source. The watch page can open the same video in the phone's browser; for Brave, enable **Settings → Media → Background Play** in Brave and start playback there. The APK's WebView does not inherit Brave's background service, and playback still depends on Brave, Android, and YouTube.
+The installable APK is created at `android/app/build/outputs/apk/debug/app-debug.apk`. Building requires Node.js, JDK 21+, and Android SDK Platform 35. Android may ask you to allow installs from this source. This wrapper uses the same YouTube embed and does not bypass YouTube or Android screen-off playback restrictions.
 
 This debug-signed APK is for direct installation/testing, not Play Store publishing. To install it, copy the APK to your Android phone, open it, and approve Android's "Install unknown apps" prompt if shown.
 
@@ -123,7 +123,7 @@ npm start          # http://localhost:5000
 
 SamTube is an installable PWA. Open the HTTPS website on your phone, then use **Install SamTube** in the sidebar or the browser menu. On iPhone, use **Share → Add to Home Screen** in Safari. The offline service worker caches only the app shell and static assets; API responses, account data, and video content are not cached.
 
-The video player provides best-effort lock-screen metadata and play/pause/seek controls where the browser supports Media Session. On Android, the APK's watch-page help can open the current SamTube video in the default browser. To use Brave's background playback, select Brave when prompted (or make it the default browser), enable **Settings → Media → Background Play**, and start the video in Brave before locking the screen. A web app or APK cannot guarantee background audio.
+The video player provides best-effort lock-screen metadata and play/pause/seek controls where the browser supports Media Session. To listen with the screen off without installing a SamTube APK, open the SamTube website in a regular Brave browser tab, enable **Settings → Media → Background Play**, and start playback in that tab. A web app cannot override the browser, Android, or YouTube's playback rules.
 
 The player also includes a sleep timer with 15-90 minute presets. Browsers may throttle timers while the app is in the background, so the pause can be delayed.
 
@@ -176,4 +176,4 @@ samtube/
 - Home recommendations derive from recent watch history and liked-video titles/channels in this browser. Only the resulting search keywords are sent with the search request; raw history stays local. With no history or likes, the regular discovery feed remains.
 - Notes, clips, blocked channels, seen-video state, pinned searches, and study progress are also stored in this browser. Screen recording requires a supported browser on HTTPS or localhost; the browser asks which screen/tab to share, and tab audio depends on the browser's sharing option.
 - Ambient settings are saved in this browser and can be changed from the video player. Live frame colors on `https://samtube-kws1.onrender.com` require the supplied Ambilight bridge extension: run `npm ci --engine-strict=false` and `npm run build:chromium` in its folder, load its `dist` folder unpacked in Chrome, and allow access to `youtube-nocookie.com`. The bridge also supports localhost development. Without the bridge, Ambient falls back to thumbnail colors. It never requests screen-sharing permission.
-- Screen-off playback is controlled by YouTube and the phone/browser. SamTube cannot override those restrictions. Brave for Android offers **Settings → Media → Background Play**; use the watch-page browser button in the APK, then start playback in Brave. Device and service behavior can still vary.
+- Screen-off playback is controlled by YouTube and the phone/browser. SamTube cannot override those restrictions. For Brave's Android browser, open the SamTube website in a regular Brave tab, enable **Settings → Media → Background Play**, and start playback there. Device and service behavior can still vary.

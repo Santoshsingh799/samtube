@@ -24,8 +24,6 @@ import {
   WifiOff,
   X
 } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
-import { AppLauncher } from '@capacitor/app-launcher';
 import { api } from '../lib/api';
 import { formatTimestamp, initials, parseTimestamp, safeDescription, timeAgo } from '../lib/format';
 import { goBack } from '../lib/router';
@@ -204,26 +202,12 @@ export default function WatchPage({
   const seenVideos = useSeenVideos();
   const playlists = usePlaylists();
   const notify = useToast();
-  const canOpenExternalBrowser = Capacitor.getPlatform() === 'android'
-    && Capacitor.isPluginAvailable('AppLauncher');
   const isLiked = liked.some(item => item.id === id);
   const channelBlocked = isChannelBlocked(video, blockedChannels);
   const visibleRelated = related.filter(item => !isVideoHidden(item, { blockedChannels, hideSeen, seenVideos }));
   const thumbnailPalette = thumbnailPaletteResult && thumbnailPaletteResult.thumbnail === video?.thumbnail
     ? thumbnailPaletteResult.palette
     : null;
-
-  async function openCurrentVideoInBrowser() {
-    const url = new URL(window.location.href);
-    url.hash = `/watch/${encodeURIComponent(id)}${startAt > 0 ? `?t=${Math.floor(startAt)}` : ''}`;
-
-    try {
-      await AppLauncher.openUrl({ url: url.href });
-    } catch (error) {
-      console.error('Unable to open the video in a browser.', error);
-      notify('Could not open a browser. Check that one is installed and try again.');
-    }
-  }
 
   function startSleepTimer(minutes) {
     const endAt = Date.now() + minutes * 60 * 1000;
@@ -928,22 +912,17 @@ export default function WatchPage({
             {' '}Background playback depends on your phone, browser, and YouTube.
           </p>
           <details className="background-playback-help">
-            <summary>Listen with your screen off</summary>
+            <summary>Listen with your screen off in Brave</summary>
             <p>
-              Brave's Android browser has its own background playback feature. The SamTube APK cannot use
-              Brave's browser service from inside its WebView.
+              SamTube is a website and cannot change Android's background-playback rules. Use the SamTube
+              website in Brave's regular browser tab so Brave can manage playback.
             </p>
-            {canOpenExternalBrowser ? (
-              <button className="pill-btn" type="button" onClick={openCurrentVideoInBrowser}>
-                <ExternalLink size={16} /> Open this video in browser
-              </button>
-            ) : null}
             <ol>
-              <li>Open this SamTube page in Brave. From a supported APK, tap <strong>Open this video in browser</strong> and choose Brave if Android asks; if another browser opens automatically, set Brave as your default browser.</li>
+              <li>Open the SamTube website directly in Brave.</li>
               <li>In Brave, enable <strong>Settings → Media → Background Play</strong>.</li>
-              <li>Start the video in Brave, then lock your phone. If it pauses, resume it using the lock-screen controls.</li>
+              <li>Play the video in that Brave tab, then lock your phone. If it pauses, resume it using the lock-screen controls.</li>
             </ol>
-            <p>Playback still depends on Brave, Android, and YouTube; the APK itself cannot guarantee screen-off playback.</p>
+            <p>Playback still depends on Brave, Android, and YouTube; SamTube cannot guarantee that the phone will keep playing.</p>
           </details>
 
           <div className="watch-tools">
