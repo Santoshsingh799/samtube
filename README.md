@@ -39,6 +39,18 @@ Open **http://localhost:5173**
 
 > Node.js 20+ chahiye.
 
+## Android APK
+
+The Android app is a Capacitor wrapper around the live SamTube service. Build a debug APK with Node.js, JDK 17+, and an Android SDK installed:
+
+```bash
+npm run android:apk
+```
+
+The installable APK is created at `android/app/build/outputs/apk/debug/app-debug.apk`. Building requires Node.js, JDK 21+, and Android SDK Platform 35. Android may ask you to allow installs from this source. This wrapper uses the same YouTube embed and does not bypass YouTube or Android screen-off playback restrictions.
+
+This debug-signed APK is for direct installation/testing, not Play Store publishing. To install it, copy the APK to your Android phone, open it, and approve Android's "Install unknown apps" prompt if shown.
+
 ## Deploy a public website
 
 SamTube's frontend, API, and PostgreSQL database can be deployed together on Render:

@@ -1,0 +1,17 @@
+{
+  "appId": "com.samtube.app",
+  "appName": "SamTube",
+  "webDir": "client/dist",
+  "server": {
+    "url": "https://samtube-kws1.onrender.com",
+    "cleartext": false,
+    "allowNavigation": [
+      "samtube-kws1.onrender.com",
+      "youtube.com",
+      "www.youtube.com",
+      "m.youtube.com",
+      "youtube-nocookie.com",
+      "www.youtube-nocookie.com"
+    ]
+  }
+}

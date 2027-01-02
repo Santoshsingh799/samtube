@@ -13,9 +13,13 @@
     "client": "npm run dev --prefix client",
     "build": "npm run build --prefix client",
     "start": "node server/index.js",
-    "preview": "npm run build && node server/index.js"
+    "preview": "npm run build && node server/index.js",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
@@ -23,6 +27,10 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "concurrently": "^9.1.2"
+  },
+  "overrides": {
+    "tar": "^8.2.5"
   }
 }
