@@ -1415,6 +1415,33 @@ code {
   text-underline-offset: 2px;
 }
 
+.background-playback-help {
+  margin-top: 8px;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.background-playback-help summary {
+  width: fit-content;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.background-playback-help p {
+  margin: 8px 0;
+}
+
+.background-playback-help ol {
+  margin: 8px 0;
+  padding-left: 22px;
+}
+
+.background-playback-help li + li {
+  margin-top: 4px;
+}
+
 .watch-title {
   margin-top: 12px;
   font-size: 21px;

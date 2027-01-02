@@ -909,8 +909,21 @@ export default function WatchPage({
             <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">
               Open on YouTube ↗
             </a>
-            {' '}Background audio and lock-screen controls depend on your phone, browser, and YouTube.
+            {' '}Background playback depends on your phone, browser, and YouTube.
           </p>
+          <details className="background-playback-help">
+            <summary>Listen with your screen off</summary>
+            <p>
+              SamTube already offers lock-screen controls when your browser supports them, but a home-screen
+              install cannot force a browser or YouTube embed to keep playing after the screen locks.
+            </p>
+            <ol>
+              <li>Tap <strong>Open on YouTube</strong> above and choose the YouTube app if your phone asks.</li>
+              <li>Start playback in YouTube, then lock your phone. Use its lock-screen controls to resume if needed.</li>
+              <li>If YouTube says background play requires Premium, use YouTube's official background-play option.</li>
+            </ol>
+            <p>Making SamTube a separate Android app would not remove YouTube's playback or phone battery restrictions.</p>
+          </details>
 
           <div className="watch-tools">
             <button

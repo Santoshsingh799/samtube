@@ -21,7 +21,7 @@ Koi login nahi, koi database nahi: tumhara data browser ke `localStorage` me reh
 - **Likes, watch history, playlists** — sab locally saved, instant.
 - **Learning library** — timestamp notes and clip ranges, blocked channels, optional hide-seen feed controls, and pinned searches.
 - **Today dashboard** — study timer (15 / 25 / 50 min or custom), daily 20 XP goal, streaks, badges, and quick access to pinned searches.
-- **Watch tools** — customizable ambient glow with color, intensity, blur, spread, saturation, brightness, animation, vignette, and full-screen controls; similar-song search shortcuts; and WebM screen recording with shared-tab audio and optional microphone (browser permissions required).
+- **Watch tools** — customizable ambient glow with color, intensity, blur, spread, saturation, brightness, animation, vignette, and full-screen controls; similar-song search shortcuts; WebM screen recording with shared-tab audio and optional microphone (browser permissions required); and lock-screen media controls where supported.
 - **Shareable sections** — copy an `ST1:` code from My Sections and import it into another signed-in SamTube account; JSON export/import remains available.
 - **Infinite scroll + caching** — server 10 min tak responses cache karta hai (quota friendly).
 - **Responsive UI** — desktop sidebar, mobile drawer, skeleton loaders, toasts, empty/error states.
@@ -164,3 +164,4 @@ samtube/
 - Home recommendations derive from recent watch history and liked-video titles/channels in this browser. Only the resulting search keywords are sent with the search request; raw history stays local. With no history or likes, the regular discovery feed remains.
 - Notes, clips, blocked channels, seen-video state, pinned searches, and study progress are also stored in this browser. Screen recording requires a supported browser on HTTPS or localhost; the browser asks which screen/tab to share, and tab audio depends on the browser's sharing option.
 - Ambient settings are saved in this browser and can be changed from the video player. Live frame colors on `https://samtube-kws1.onrender.com` require the supplied Ambilight bridge extension: run `npm ci --engine-strict=false` and `npm run build:chromium` in its folder, load its `dist` folder unpacked in Chrome, and allow access to `youtube-nocookie.com`. The bridge also supports localhost development. Without the bridge, Ambient falls back to thumbnail colors. It never requests screen-sharing permission.
+- Screen-off playback is controlled by YouTube and the phone/browser. SamTube's installable web app cannot override those restrictions; for reliable background listening, open the video in YouTube and use its official background-play option if prompted.
